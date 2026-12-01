@@ -75,10 +75,24 @@ void main() {
     final controller = MdlPagListController(
       itemTypeEnum: PagFinanceType.tenantSoa,
       listColControllerList: [
-        MdlListColController(colKey: 'entry_type', colTitle: 'Type'),
+        MdlListColController(
+          colKey: 'entry_type',
+          colTitle: 'Type',
+          colWidth: 80,
+        ),
         MdlListColController(colKey: 'entry_timestamp', colTitle: 'Entry Time'),
         MdlListColController(colKey: 'payment_id', colTitle: 'Payment ID'),
         MdlListColController(colKey: 'tenant_name', colTitle: 'Tenant'),
+        MdlListColController(
+          colKey: 'remark',
+          colTitle: 'Remark',
+          colWidth: 145,
+        ),
+        MdlListColController(
+          colKey: 'payment_remark',
+          colTitle: 'PMT.Note',
+          colWidth: 180,
+        ),
       ],
     );
     final config = _testConfig();
@@ -119,11 +133,13 @@ void main() {
         await mount(const ValueKey(0));
         expect(requests, hasLength(1));
         expect(list().selectShowColumn, isFalse);
+        expect(find.text('Statement remark'), findsOneWidget);
+        expect(find.text('EHB-2026-10-00037'), findsOneWidget);
         expect(
           controller.listColControllerList
               .where((column) => column.showColumn)
               .map((column) => column.colKey),
-          ['entry_type'],
+          ['entry_type', 'remark', 'payment_remark'],
         );
         expect(
           requests.first['request']['filter_value_info']['tenant_name'],
@@ -158,7 +174,12 @@ void main() {
                   'count': 21,
                   'list_config': [],
                   'item_list': [
-                    {'id': '1', 'entry_type': 'bill'},
+                    {
+                      'id': '1',
+                      'entry_type': 'payment',
+                      'remark': 'Statement remark',
+                      'payment_remark': 'EHB-2026-10-00037',
+                    },
                   ],
                 },
               },

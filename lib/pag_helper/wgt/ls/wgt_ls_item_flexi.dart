@@ -234,6 +234,7 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
     'balance_interest',
     'balance',
     'remark',
+    'payment_remark',
   };
   // The list service uses these inputs for tenant filtering, stable row order,
   // effective payment dates and invoice labels on payment applications.
