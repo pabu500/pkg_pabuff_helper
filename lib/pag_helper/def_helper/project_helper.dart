@@ -12,8 +12,10 @@ const double defaultLng = 103.8198;
 const List<PagPortalProjectScope> activePortalPagProjectScopeList = [
   PagPortalProjectScope.GI_DE,
   // PagPortalProjectScope.PA_EMS,
-  PagPortalProjectScope.ZSP,
-  PagPortalProjectScope.MBFC,
+  // PagPortalProjectScope.ZSP,
+  // PagPortalProjectScope.MBFC,
   PagPortalProjectScope.SUNSEAP,
   PagPortalProjectScope.CW_P2,
+  PagPortalProjectScope.PA,
+  PagPortalProjectScope.SP_PDM,
 ];
