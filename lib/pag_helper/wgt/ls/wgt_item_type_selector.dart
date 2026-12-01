@@ -105,6 +105,8 @@ class _WgtItemTypeSelectorState extends State<WgtItemTypeSelector> {
           ),
         );
 
+        if (!mounted) return;
+
         // if (data['list_info_list'] == null) {
         //   throw Exception('Failed to get list info list');
         // }
@@ -152,10 +154,12 @@ class _WgtItemTypeSelectorState extends State<WgtItemTypeSelector> {
       // rebuild the finder widget after async call
       // to 'persist' the finder widget in the widget tree
       // and avoid additional rebuild due to the async call
-      setState(() {
-        _isFetchingListInfo = false;
-        _listInfoFetched = true;
-      });
+      if (mounted) {
+        setState(() {
+          _isFetchingListInfo = false;
+          _listInfoFetched = true;
+        });
+      }
     }
   }
 

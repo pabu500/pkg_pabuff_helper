@@ -113,8 +113,8 @@ class MdlPagListController /*extends ChangeNotifier*/ {
         case 'controller':
           itemTypeEnum = PagDeviceCat.controller;
           break;
-        case 'paq':
-          itemTypeEnum = PagDeviceCat.paq;
+        case 'daq':
+          itemTypeEnum = PagDeviceCat.daq;
           break;
         case 'lock':
           itemTypeEnum = PagDeviceCat.lock;

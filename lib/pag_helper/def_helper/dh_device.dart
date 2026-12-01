@@ -21,7 +21,7 @@ enum PagDeviceCat {
   sim('SIM', 'sim', 'sim', Symbols.sim_card),
   none('None', 'none', 'non', Symbols.help),
   controller('Controller', 'controller', 'ctrl', Symbols.memory),
-  paq('PAQ', 'paq', 'paq', Symbols.settings_input_component);
+  daq('DAQ', 'daq', 'daq', Symbols.reorder);
 
   const PagDeviceCat(
     this.label,
@@ -44,8 +44,14 @@ enum PagDeviceCat {
 
 const pdmDeviceIdentityKeys = {
   PagDeviceCat.controller: 'mac',
-  PagDeviceCat.paq: 'serial',
+  PagDeviceCat.daq: 'serial',
   PagDeviceCat.sensor: 'backend_sensor_id',
+};
+
+const pdmLinkSearchKeys = {
+  PagDeviceCat.controller: 'mac',
+  PagDeviceCat.daq: 'mac',
+  PagDeviceCat.sensor: 'sn',
 };
 
 enum PagMeterType {
@@ -112,8 +118,8 @@ enum MeterDataType {
 enum PagLinkOpType {
   gatewayToDevice,
   none,
-  controllerToPaq,
-  paqToTarget,
+  controllerToDaq,
+  daqToSensor,
 }
 
 // String getPagDeviceTypeStr(dynamic itemType) {
@@ -703,7 +709,7 @@ List<Map<String, dynamic>> getDeviceConfigListByCat(PagDeviceCat cat) {
     case PagDeviceCat.sim:
       return listConfigBaseDevice + listConfigBaseSim;
     case PagDeviceCat.controller:
-    case PagDeviceCat.paq:
+    case PagDeviceCat.daq:
       final identityKey = pdmDeviceIdentityKeys[cat]!;
       return [
         {
@@ -714,7 +720,7 @@ List<Map<String, dynamic>> getDeviceConfigListByCat(PagDeviceCat cat) {
           'is_mapping_required': true,
           'validator': getPdmDeviceValidator(identityKey, isValueRequired: true),
         },
-        if (cat == PagDeviceCat.paq)
+        if (cat == PagDeviceCat.daq)
           {
             'col_key': 'vendor',
             'title': 'Vendor',
@@ -952,6 +958,10 @@ String? Function(String) getPdmDeviceValidator(String key,
           caseSensitive: false,
         );
         return mac.hasMatch(value) ? null : 'invalid MAC address';
+      case 'sn':
+        return RegExp(r'^[A-Za-z0-9][A-Za-z0-9._/-]{0,54}$').hasMatch(value)
+            ? null
+            : 'invalid sensor S/N (maximum 55 characters)';
       case 'serial':
       case 'hailo_serial':
         return RegExp(r'^[A-Za-z0-9][A-Za-z0-9._/-]{0,33}$').hasMatch(value)
@@ -975,7 +985,7 @@ String? Function(String) getPdmDeviceValidator(String key,
 String? Function(String) getDeviceValidator(String key, dynamic itemType,
     {bool isValueRequired = true}) {
   if (itemType == PagDeviceCat.controller ||
-      itemType == PagDeviceCat.paq ||
+      itemType == PagDeviceCat.daq ||
       (itemType == PagDeviceCat.sensor && key == 'backend_sensor_id')) {
     return getPdmDeviceValidator(key, isValueRequired: isValueRequired);
   }

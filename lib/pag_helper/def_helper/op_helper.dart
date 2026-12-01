@@ -9,7 +9,7 @@ List<Map<String, dynamic>> getOpListConfig(
     List<MdlListColController> listColControllerList,
     dynamic selectedOpType,
     PagItemKind itemKind,
-    {dynamic itemType}) {
+    {dynamic itemType, String? projectName}) {
   List<Map<String, dynamic>> opListConfig = [];
 
   List<Map<String, dynamic>> colConfigList = [];
@@ -94,6 +94,7 @@ List<Map<String, dynamic>> getOpListConfig(
         colKey,
         isValueRequired: isValueRequired,
         itemType: itemType,
+        projectName: projectName,
       ),
     });
     // }

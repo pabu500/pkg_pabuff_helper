@@ -149,7 +149,7 @@ String? validateItemLabel(String? value) {
 }
 
 String? Function(String) getItemKindValidator(PagItemKind itemKind, String key,
-    {bool isValueRequired = true, dynamic itemType}) {
+    {bool isValueRequired = true, dynamic itemType, String? projectName}) {
   switch (itemKind) {
     case PagItemKind.user:
       return getUserValidator(key, isValueRequired: isValueRequired);
@@ -163,6 +163,9 @@ String? Function(String) getItemKindValidator(PagItemKind itemKind, String key,
     case PagItemKind.scope:
       return getScopeValidator(key, isValueRequired: isValueRequired);
     case PagItemKind.device:
+      if (projectName == 'sp_pdm' && itemType == PagDeviceCat.sensor && key == 'sn') {
+        return getPdmDeviceValidator(key, isValueRequired: isValueRequired);
+      }
       return getDeviceValidator(key, itemType,
           isValueRequired: isValueRequired);
     case PagItemKind.meterGroup:

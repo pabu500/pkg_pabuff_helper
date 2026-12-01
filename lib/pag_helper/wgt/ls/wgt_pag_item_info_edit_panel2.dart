@@ -1391,6 +1391,7 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
                         isValueRequired:
                             isValueRequiredByField(field['col_key']),
                         itemType: widget.itemTypeEnum,
+                        projectName: _loggedInUser?.selectedScope.projectProfile?.name,
                       ),
                   textStyle: null,
                   onPullRefVal: field['onPullRefVal'] == null

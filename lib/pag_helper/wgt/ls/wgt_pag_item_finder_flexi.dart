@@ -1173,7 +1173,7 @@ class _WgtPagItemFinderFlexiState extends State<WgtPagItemFinderFlexi> {
   Widget getCompactFinder(double width) {
     if (_showPanel) {
       return Container(
-        width: widget.width ?? width - 20,
+        width: (widget.width ?? width - 20) - 4, // Allow for the horizontal margin.
         padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 5),
         margin: const EdgeInsets.symmetric(horizontal: 2),
         decoration: BoxDecoration(
@@ -1355,7 +1355,9 @@ class _WgtPagItemFinderFlexiState extends State<WgtPagItemFinderFlexi> {
     final itemType = widget.itemType;
     if (itemType is PagDeviceCat) {
       if (widget.loggedInUser.selectedScope.projectProfile?.name == 'sp_pdm') {
-        return pdmDeviceIdentityKeys[itemType];
+        return widget.listContextType == PagListContextType.linkAssetOp
+            ? pdmLinkSearchKeys[itemType]
+            : pdmDeviceIdentityKeys[itemType];
       }
       switch (itemType) {
         case PagDeviceCat.meter:
@@ -1653,7 +1655,10 @@ class _WgtPagItemFinderFlexiState extends State<WgtPagItemFinderFlexi> {
         continue;
       }
 
-      if (_isCompactMode && !colController.isCompactFilter) {
+      final isLinkSearchField = widget.listContextType == PagListContextType.linkAssetOp &&
+          widget.loggedInUser.selectedScope.projectProfile?.name == 'sp_pdm' &&
+          colController.colKey == singleIdFilter;
+      if (_isCompactMode && !colController.isCompactFilter && !isLinkSearchField) {
         continue;
       }
 
@@ -1683,8 +1688,8 @@ class _WgtPagItemFinderFlexiState extends State<WgtPagItemFinderFlexi> {
         list.add(
           Padding(
             padding: const EdgeInsets.only(left: 8, right: 8, bottom: 0),
-            child: SizedBox(
-              height: 55,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 55),
               child: Row(
                 mainAxisSize: MainAxisSize.max,
                 mainAxisAlignment: MainAxisAlignment.start,
