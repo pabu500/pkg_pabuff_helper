@@ -112,7 +112,7 @@ class _WgtListToggleSwithState extends State<WgtListToggleSwith> {
 
                       _updateList();
                     },
-              children: const [Text('Yes'), Text('No')],
+              children: const [Text('No'), Text('Yes')],
             ),
           ),
         ],
