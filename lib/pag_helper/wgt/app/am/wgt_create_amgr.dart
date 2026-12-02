@@ -350,7 +350,7 @@ class _CreateAmgrState extends State<WgtCreateAmgr> {
                 appConfig: widget.appConfig,
                 hintText: 'Company Trading Name (Required)',
                 labelText: 'Company Trading Name (Required)',
-                maxLength: maxFullNameLength,
+                maxLength: maxRawFullNameLength,
                 maxLines: 1,
                 validator: validateCompanyTradingName,
                 checkUnique: doPagCheckUnique,

@@ -261,12 +261,11 @@ String? validateCompanyTradingName(String value) {
   if (value.trim().isEmpty) {
     return 'required';
   }
-  //length 5-255, alphanumeric, space, /, ', +, -, #, @, (), ., only
-  String pattern = r"^[-a-zA-Z0-9 ./'()+&#@]{5,255}$";
+  String pattern = r"^[-a-zA-Z0-9 .,/'()+&#@]{5,255}$";
   RegExp regExp = RegExp(pattern);
   if (!regExp.hasMatch(value)) {
-    return 'alphanumeric, space, /, +, -, '
-        ', #, &, @, (), ., only and length 5-255';
+    return 'Use 5–255 letters, digits, spaces or these symbols '
+        "., / ' ( ) + & # @ -";
   }
   return null;
 }
