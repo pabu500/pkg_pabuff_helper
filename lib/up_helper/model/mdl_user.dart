@@ -557,6 +557,11 @@ class Evs2User {
         hasRole2(AclRole.EMS_Admin_Project_CW_NUS)*/
         ;
   }
+
+  bool isProjectAdminAndUp() {
+    return isAdminAndUp() || hasRole2(AclRole.EMS_Admin_Project_CW_NUS);
+  }
+
   // bool hasRole(AclRole role) {
   //   return rolePermMap!.containsKey(role.name);
   // }

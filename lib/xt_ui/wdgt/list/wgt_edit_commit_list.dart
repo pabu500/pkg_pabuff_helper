@@ -28,6 +28,7 @@ class WgtEditCommitList extends StatefulWidget {
     this.selectShowColumn = false,
     this.showCommit = true,
     this.doCommit,
+    this.onChangeCommit = false,
     required this.listPrefix,
     this.compareValue,
     this.altCompareValue,
@@ -65,6 +66,7 @@ class WgtEditCommitList extends StatefulWidget {
   final List<Map<String, dynamic>> listItems;
   final bool selectShowColumn;
   final Function? doCommit;
+  final bool onChangeCommit;
   final bool showCommit;
   final double? compareValue;
   final double? altCompareValue;
@@ -708,7 +710,27 @@ class _WgtEditCommitListState extends State<WgtEditCommitList> {
                                         // clickEditable: false,
                                         fieldKey: configItem['fieldKey'],
                                         modifiedRow: modifiedRow,
-                                        flagModified: flagModified,
+                                        flagModified: widget.onChangeCommit &&
+                                                widget.doCommit != null
+                                            ? (_) async {
+                                                final String fieldKey = configItem['fieldKey'];
+                                                final value = modifiedRow[fieldKey];
+                                                try {
+                                                  await widget.doCommit!(
+                                                    [{'id': row['id'], fieldKey: value}],
+                                                    widget.loggedInUser,
+                                                  );
+                                                } catch (_) {
+                                                  if (mounted) {
+                                                    showSnackBar(context, 'Unable to save the change.');
+                                                  }
+                                                } finally {
+                                                  if (mounted) {
+                                                    await widget.onRequestRefresh?.call();
+                                                  }
+                                                }
+                                              }
+                                            : flagModified,
                                       ),
                                     ))
                                 : configItem['useWidget'] == 'iconButton'
