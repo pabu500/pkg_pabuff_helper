@@ -424,6 +424,7 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
         SizedBox(
           width: 96,
           child: DropdownButton<MeterTypeTag>(
+              isExpanded: true,
               alignment: AlignmentDirectional.centerStart,
               hint: Padding(
                   padding: const EdgeInsets.only(bottom: 3.0),
@@ -491,6 +492,7 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
         SizedBox(
           width: 100,
           child: DropdownButton<String>(
+              isExpanded: true,
               alignment: AlignmentDirectional.centerStart,
               hint: Padding(
                   padding: const EdgeInsets.only(bottom: 3.0),
@@ -532,6 +534,7 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
       padding: const EdgeInsets.only(top: 8.0),
       child: WgtScopeSetter(
         key: _scopeSetterKey,
+        autoCascadeScopeFilter: false,
         appConfig: widget.appConfig,
         width: width,
         labelWidth: 130,
@@ -540,6 +543,7 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
         // forScopeType: widget.itemType is PagScopeType ? widget.itemType : null,
         onScopeSet: (dynamic profile) {
           if (profile == null) {
+            setState(_itemScopeMap.clear);
             dev.log('Profile is null');
             return {};
           }
@@ -566,6 +570,7 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
             return {};
           }
           setState(() {
+            _itemScopeMap.clear();
             _itemScopeMap[scopeIdColName] = profile.id.toString();
             _itemScopeMap[scopeNameColName] = profile.name;
           });
