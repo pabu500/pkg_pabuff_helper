@@ -755,6 +755,8 @@ class _WgtPagCompositeBillView2State extends State<WgtPagCompositeBillView2> {
             loggedInUser: widget.loggedInUser,
             builder: generatePagInvoice2,
             itemInfo: calcedBillInfoRl,
+            actionsAtTop: widget.listContextType == PagListContextType.info ||
+                widget.listContextType == PagListContextType.infoTp,
           )
         : WgtPagTenantCompositeUsageSummaryRl(
             isDisabled: _isDisabledPvRl,

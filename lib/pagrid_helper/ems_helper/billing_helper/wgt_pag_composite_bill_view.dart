@@ -852,6 +852,8 @@ class _WgtPagCompositeBillViewState extends State<WgtPagCompositeBillView> {
             loggedInUser: widget.loggedInUser,
             builder: generatePagInvoiceV2,
             itemInfo: calcedBillInfoRl,
+            actionsAtTop: widget.listContextType == PagListContextType.info ||
+                widget.listContextType == PagListContextType.infoTp,
           )
         : WgtPagTenantCompositeUsageSummaryRl(
             showInvoiceColon: true,
