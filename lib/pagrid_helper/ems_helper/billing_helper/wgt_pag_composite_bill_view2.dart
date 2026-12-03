@@ -356,8 +356,10 @@ class _WgtPagCompositeBillView2State extends State<WgtPagCompositeBillView2> {
             child: Column(
               children: [
                 getBillRender(),
+                // The PDF preview already shows every invoice detail.
                 if (_showInvoiceDetails &&
-                    (_renderMode == 'pdf' || !widget.isBillMode)) ...[
+                    _renderMode != 'pdf' &&
+                    !widget.isBillMode) ...[
                   const Divider(height: 24),
                   WgtPagInvoiceDetails(billInfo: _bill),
                 ],
