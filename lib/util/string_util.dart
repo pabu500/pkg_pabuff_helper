@@ -6,6 +6,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'dart:ui' as ui;
 
+String? validateEditWhitespace(String value) {
+  return value.isNotEmpty && value.trim().isEmpty
+      ? 'Enter at least one non-whitespace character.'
+      : null;
+}
+
 bool isNumeric(String input) {
   if (input.isEmpty) {
     return false;

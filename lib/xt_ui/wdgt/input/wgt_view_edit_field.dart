@@ -1,4 +1,5 @@
 import 'package:buff_helper/pkg_buff_helper.dart';
+import 'package:buff_helper/util/string_util.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -233,16 +234,24 @@ class _WgtViewEditFieldState extends State<WgtViewEditField> {
                                     onTap: () async {
                                       _isSubmitting = true;
                                       try {
-                                        if (_controller.text ==
-                                            widget.originalValue) {
+                                        final value = _controller.text;
+                                        final whitespaceError =
+                                            validateEditWhitespace(value);
+                                        if (whitespaceError != null) {
+                                          setState(() {
+                                            _errorText = whitespaceError;
+                                          });
+                                          return;
+                                        }
+                                        if (value == widget.originalValue) {
                                           setState(() {
                                             _isEditing = false;
                                             _isSubmitting = false;
                                           });
                                           return;
                                         }
-                                        String? validated = widget.validator
-                                            ?.call(_controller.text);
+                                        final validated =
+                                            widget.validator?.call(value);
                                         if (validated != null) {
                                           setState(() {
                                             _errorText = validated;
@@ -251,8 +260,7 @@ class _WgtViewEditFieldState extends State<WgtViewEditField> {
                                         }
 
                                         Map<String, dynamic> result =
-                                            await widget
-                                                .onSetValue(_controller.text);
+                                            await widget.onSetValue(value);
 
                                         bool hasError = false;
                                         if (result['error'] != null) {

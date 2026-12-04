@@ -1,3 +1,4 @@
+import 'package:buff_helper/util/string_util.dart';
 import 'package:buff_helper/xt_ui/wdgt/wgt_pag_wait.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -146,7 +147,10 @@ class _WgtViewEditDropdownState extends State<WgtViewEditDropdown> {
                         items: widget.dropdownValueListMap!
                             .map<DropdownMenuItem<Map<String, dynamic>>>(
                                 (Map<String, dynamic> value) {
+                          final storedValue = value['value'] ?? value['val'];
                           return DropdownMenuItem<Map<String, dynamic>>(
+                            enabled: storedValue is! String ||
+                                validateEditWhitespace(storedValue) == null,
                             value: value,
                             child: Text(value['label'] ?? value['title']),
                           );
@@ -185,22 +189,14 @@ class _WgtViewEditDropdownState extends State<WgtViewEditDropdown> {
                           });
                           widget.onFocus(true);
                         },
-                        items: widget.dropdownValueListMap != null
-                            ? widget.dropdownValueListMap!
-                                .map<DropdownMenuItem<String>>(
-                                    (Map<String, dynamic> value) {
-                                return DropdownMenuItem<String>(
-                                  value: value['value'] ?? value['val'],
-                                  child: Text(value['label'] ?? value['title']),
-                                );
-                              }).toList()
-                            : widget.dropdownValueListString!
-                                .map<DropdownMenuItem<String>>((String value) {
-                                return DropdownMenuItem<String>(
-                                  value: value,
-                                  child: Text(value),
-                                );
-                              }).toList(),
+                        items: widget.dropdownValueListString!
+                            .map<DropdownMenuItem<String>>((String value) {
+                          return DropdownMenuItem<String>(
+                            enabled: validateEditWhitespace(value) == null,
+                            value: value,
+                            child: Text(value),
+                          );
+                        }).toList(),
                       ),
               ),
               Expanded(child: Container()),

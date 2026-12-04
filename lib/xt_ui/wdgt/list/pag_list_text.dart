@@ -105,14 +105,13 @@ class _PagListTextState extends State<PagListText> {
 
   void _updateList() {
     if (_modified) {
-      // bool modified = true;
-      if (widget.validator != null) {
-        String? errorText = widget.validator!(_controller.text.trim());
-        if (errorText != null) {
-          _modified = false;
-          showSnackBar(context, errorText);
-          return;
-        }
+      final value = _controller.text;
+      final error = validateEditWhitespace(value) ??
+          widget.validator?.call(value.trim());
+      if (error != null) {
+        _modified = false;
+        showSnackBar(context, error);
+        return;
       }
       if (widget.rowValidator != null) {
         String? errorText =

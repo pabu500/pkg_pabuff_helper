@@ -1,4 +1,5 @@
 import 'package:buff_helper/pkg_buff_helper.dart';
+import 'package:buff_helper/util/string_util.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -140,6 +141,9 @@ class _WgtViewEditDropdownOldState extends State<WgtViewEditDropdownOld> {
                           .map<DropdownMenuItem<String>>(
                               (Map<String, dynamic> value) {
                           return DropdownMenuItem<String>(
+                            enabled: validateEditWhitespace(
+                                    value['value'] ?? '') ==
+                                null,
                             value: value['value'],
                             child: Text(value['label']),
                           );
@@ -147,6 +151,7 @@ class _WgtViewEditDropdownOldState extends State<WgtViewEditDropdownOld> {
                       : widget.dropdownValueListString!
                           .map<DropdownMenuItem<String>>((String value) {
                           return DropdownMenuItem<String>(
+                            enabled: validateEditWhitespace(value) == null,
                             value: value,
                             child: Text(value),
                           );
