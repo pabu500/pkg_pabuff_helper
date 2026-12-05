@@ -216,6 +216,7 @@ class _WgtListPaneState extends State<WgtListPane> {
             }
           ],
         ),
+        loggedInUser: loggedInUser,
       );
 
       List<Map<String, dynamic>> itemList = itemFindResult['item_list'];

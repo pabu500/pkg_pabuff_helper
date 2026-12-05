@@ -1,4 +1,5 @@
-import 'dart:convert';
+import '../../comm/comm_ex.dart' show ex2;
+import 'landlord_logo_response.dart';
 import 'dart:typed_data';
 
 import 'package:buff_helper/pag_helper/comm/comm_pag_item.dart';
@@ -393,26 +394,26 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
     }
   }
 
-  Future<Uint8List> _fetchLandlordLogo(String id) async {
-    final result = await _readList({
-      ..._queryMap,
-      'filter_value_info': {'id': id},
-      'sel': 'cw_p2.landlord_cw_p2.id, cw_p2.landlord_cw_p2.logo_png_base64',
-      'current_page': '1',
-      'max_rows_per_page': '1',
-    });
-    final row = (result['item_list'] as List).single;
-    if (row['id'].toString() != id) {
-      throw StateError('Landlord record changed');
-    }
-    return base64Decode(row['logo_png_base64'] as String);
+  Future<Uint8List?> _fetchLandlordLogo(String id) async {
+    final row = await ex2(
+      endpoint: PagUrlBase.eptGetLandlordLogo,
+      crudType: 'read',
+      opStr: 'read landlord logo',
+      appConfig: widget.appConfig,
+      queryMap: {
+        'scope': loggedInUser!.selectedScope.toScopeMap(),
+        if (_queryMap['item_scope'] != null) 'item_scope': _queryMap['item_scope'],
+        'item_kind': 'org',
+        'item_type': 'landlord',
+        'id': id,
+      },
+      svcClaim: _listClaim(),
+      loggedInUser: loggedInUser,
+    );
+    return decodeLandlordLogo(row, id);
   }
 
-  Future<dynamic> _readList(Map<String, dynamic> query) {
-    return fetchItemList2(
-      widget.appConfig,
-      query,
-      MdlPagSvcClaim2(
+  MdlPagSvcClaim2 _listClaim() => MdlPagSvcClaim2(
         userId: loggedInUser!.id,
         username: loggedInUser!.username,
         roleId: loggedInUser!.selectedRole?.id,
@@ -426,9 +427,10 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
             'operation': widget.aclListOperation.name,
           }
         ],
-      ),
-    );
-  }
+      );
+
+  Future<dynamic> _readList(Map<String, dynamic> query) =>
+      fetchItemList2(widget.appConfig, query, _listClaim(), loggedInUser: loggedInUser);
 
   Future<dynamic> _getItemList({bool isRefresh = false}) async {
     if (_queryMap.isEmpty) {

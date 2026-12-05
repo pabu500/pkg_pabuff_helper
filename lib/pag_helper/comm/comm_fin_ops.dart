@@ -1,3 +1,5 @@
+import '../model/mdl_pag_user.dart';
+import 'comm_tenant_auth.dart';
 import 'dart:convert';
 
 import 'package:buff_helper/pag_helper/comm/pag_be_api_base.dart';
@@ -246,24 +248,16 @@ Future<dynamic> fetchPaymentMatchOpInfo(
   MdlPagAppConfig appConfig,
   Map<String, dynamic> queryMap,
   MdlPagSvcClaim svcClaim,
+  MdlPagUser user,
 ) async {
   svcClaim.svcName = PagSvcType.oresvc2.name;
   svcClaim.endpoint = PagUrlBase.eptGetPaymentMatchOpInfo;
 
-  String svcToken = '';
-  // try {
-  //   svcToken = await svcGate(svcClaim /*, queryByUser*/);
-  // } catch (err) {
-  //   throw Exception(err);
-  // }
-
+  final headers = await tenantOperationHeaders(svcClaim, user: user);
   final response = await http.post(
     Uri.parse(PagUrlController(null, appConfig)
         .getUrl(PagSvcType.oresvc2, svcClaim.endpoint!)),
-    headers: <String, String>{
-      'Content-Type': 'application/json; charset=UTF-8',
-      'Authorization': 'Bearer $svcToken',
-    },
+    headers: headers,
     body: jsonEncode(MdlPagSvcQuery(svcClaim, queryMap).toJson()),
   );
 

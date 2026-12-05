@@ -75,7 +75,7 @@ class WgtPagItemInfoEditPanel2 extends StatefulWidget {
   final MdlPagListController? listController;
   final Map<String, dynamic>? itemScopeMap;
   final Map<String, dynamic>? itemInfoMap;
-  final Future<Uint8List> Function(String id)? loadLandlordLogo;
+  final Future<Uint8List?> Function(String id)? loadLandlordLogo;
   final List<Map<String, dynamic>> fieldList;
   final bool isEditableByAcl;
   final dynamic itemTypeEnum;
@@ -101,7 +101,7 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
   bool _fieldUpdated = false;
   bool _savingLandlordLogo = false;
   bool _hasLandlordLogo = false;
-  Future<Uint8List>? _landlordLogoPreview;
+  Future<Uint8List?>? _landlordLogoPreview;
   String? _landlordLogoError;
 
   final List<Widget> fields = [];
@@ -1222,14 +1222,15 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
                           _savingLandlordLogo ? 'Saving…' : 'No logo uploaded',
                           style: TextStyle(color: hintColor),
                         )
-                      : FutureBuilder<Uint8List>(
+                      : FutureBuilder<Uint8List?>(
                           future: _landlordLogoPreview,
                           builder: (context, snapshot) {
                             if (snapshot.connectionState == ConnectionState.waiting) {
                               return const Text('Loading logo…');
                             }
                             final bytes = snapshot.data;
-                            if (bytes == null) return const Text('Logo preview unavailable');
+                            if (snapshot.hasError) return const Text('Logo preview unavailable');
+                            if (bytes == null) return const Text('No logo uploaded');
                             return ColoredBox(
                               color: Colors.white,
                               child: Padding(

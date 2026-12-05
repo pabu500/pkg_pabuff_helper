@@ -125,10 +125,9 @@ class _WgtBillCompilation2State extends State<WgtBillCompilation2> {
       // 'item_type': itemTypeStr,
       'max_rows_per_page': '$maxPerPage',
       'lc_status': 'released',
-      'additional_constraint':
-          'gen_type != \'initial_balance\' AND cycle_str = \'$cycleStr\'',
+      'billing_cycle': cycleStr,
       // 'current_page': '$_currentPage',
-      'sort_by': 'account_number',
+      'sort_by': 'tenant_account_number',
       'sort_order': 'asc',
       // 'get_count_only': widget.getCountOnly ? 'true' : 'false',
       'list_context_type': PagListContextType.billCompilation.name,

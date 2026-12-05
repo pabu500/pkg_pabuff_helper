@@ -123,16 +123,20 @@ Future<dynamic> ex2({
   required MdlPagAppConfig appConfig,
   required Map<String, dynamic> queryMap,
   required MdlPagSvcClaim2 svcClaim,
+  MdlPagUser? loggedInUser,
 }) async {
   svcClaim.svcName = PagSvcType.oresvc2.name;
   svcClaim.endpoint = endpoint;
 
   String svcToken = '';
-  // try {
-  //   svcToken = await aclGate(appConfig, svcClaim, queryMap);
-  // } catch (err) {
-  //   throw Exception(err);
-  // }
+  if (endpoint == PagUrlBase.eptGetItemList2 || endpoint == PagUrlBase.eptGetLandlordLogo) {
+    final legacyClaim = MdlPagSvcClaim(username: svcClaim.username, userId: svcClaim.userId, roleId: svcClaim.roleId);
+    final headers = await tenantOperationHeaders(legacyClaim, user: loggedInUser);
+    svcToken = headers['Authorization']!.substring('Bearer '.length);
+    svcClaim.username = legacyClaim.username;
+    svcClaim.userId = legacyClaim.userId;
+    svcClaim.roleId = legacyClaim.roleId;
+  }
 
   final portalType = appConfig.portalType;
   queryMap['query_check_portal_type'] = portalType.name;

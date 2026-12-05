@@ -341,6 +341,7 @@ class _WgtPagItemFinderFlexiState extends State<WgtPagItemFinderFlexi> {
             }
           ],
         ),
+        loggedInUser: widget.loggedInUser,
       );
 
       if (result['error'] != null) {

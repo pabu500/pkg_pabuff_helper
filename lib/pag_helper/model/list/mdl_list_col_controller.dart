@@ -47,6 +47,9 @@ class MdlListColController {
   bool _hidden;
   List<String> hiddenAtPortalType;
   PagPortalType? currentPortalType;
+  static const Object _absentSearchCast = Object();
+  Object? _searchCast = _absentSearchCast;
+
   PagFilterWidgetType filterWidgetType;
   PagFilterGroupType filterGroupType;
   PagFilterDataType filterDataType;
@@ -703,7 +706,7 @@ class MdlListColController {
       }
     }
 
-    return MdlListColController(
+    final column = MdlListColController(
       colKey: colKey,
       joinKey: json['join_key'],
       asIsKey: json['as_is_key'],
@@ -760,6 +763,10 @@ class MdlListColController {
       opInfo: opInfo,
       noSel: noSel,
     );
+    if (json.containsKey('search_cast')) {
+      column._searchCast = json['search_cast'];
+    }
+    return column;
   }
 
   Map<String, dynamic> toJson() {
@@ -787,6 +794,9 @@ class MdlListColController {
     data['hidden_at_portal_type'] = hiddenAtPortalType;
     data['col_widget_type'] = colWidgetType.name;
     data['filter_widget_type'] = filterWidgetType.name;
+    if (!identical(_searchCast, _absentSearchCast)) {
+      data['search_cast'] = _searchCast;
+    }
     // data['editorWidgetType'] = editorWidgetType.name;
     data['filter_group_type'] = filterGroupType.name;
     data['align'] = align;

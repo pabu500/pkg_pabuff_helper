@@ -1,3 +1,4 @@
+import 'comm_tenant_auth.dart';
 import 'dart:developer' as dev;
 
 import 'package:http/http.dart' as http;
@@ -52,12 +53,7 @@ Future<dynamic> fetchItemList(
   svcClaim.svcName = PagSvcType.oresvc2.name;
   svcClaim.endpoint = PagUrlBase.eptGetItemList;
 
-  String svcToken = '';
-  // try {
-  //   svcToken = await svcGate(svcClaim /*, queryByUser*/);
-  // } catch (err) {
-  //   throw Exception(err);
-  // }
+  final headers = await tenantOperationHeaders(svcClaim, user: loggedInUser);
 
   dev.log('fetching item list');
 
@@ -67,10 +63,7 @@ Future<dynamic> fetchItemList(
   final response = await http.post(
     Uri.parse(PagUrlController(loggedInUser, pagAppConfig)
         .getUrl(PagSvcType.oresvc2, svcClaim.endpoint!)),
-    headers: <String, String>{
-      'Content-Type': 'application/json; charset=UTF-8',
-      'Authorization': 'Bearer $svcToken',
-    },
+    headers: headers,
     body: jsonEncode(MdlPagSvcQuery(svcClaim, queryMap).toJson()),
   );
 
@@ -123,8 +116,9 @@ Future<dynamic> fetchItemList(
 Future<dynamic> fetchItemList2(
   MdlPagAppConfig pagAppConfig,
   Map<String, dynamic> queryMap,
-  MdlPagSvcClaim2 svcClaim,
-) async {
+  MdlPagSvcClaim2 svcClaim, {
+  MdlPagUser? loggedInUser,
+}) async {
   dev.log('fetching item list from get_item_list2');
 
   final result = await ex2(
@@ -134,6 +128,7 @@ Future<dynamic> fetchItemList2(
     appConfig: pagAppConfig,
     queryMap: queryMap,
     svcClaim: svcClaim,
+    loggedInUser: loggedInUser,
   );
 
   if (result is! Map || result['item_list'] == null) {

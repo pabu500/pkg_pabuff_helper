@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:buff_helper/pag_helper/def_helper/dh_pag_acl.dart';
 import 'package:buff_helper/pag_helper/def_helper/dh_pag_item.dart';
@@ -49,7 +51,10 @@ void main() {
       var stored = true;
       var reject = true;
       var writes = 0;
-      Future<void> openPanel({bool editable = true}) async {
+      Future<void> openPanel({
+        bool editable = true,
+        Future<Uint8List?> Function(String id)? loadLogo,
+      }) async {
         await tester.pumpWidget(
           ChangeNotifierProvider(
             create: (_) => PagUserProvider()..setCurrentUser(user),
@@ -64,6 +69,7 @@ void main() {
                   itemDisplayName: 'AIMS',
                   fieldList: const [],
                   isEditableByAcl: editable,
+                  loadLandlordLogo: loadLogo,
                   itemInfoMap: {'has_landlord_logo': stored},
                 ),
               ),
@@ -79,7 +85,26 @@ void main() {
       );
       await http.runWithClient(
         () async {
-          await openPanel(editable: false);
+          // Generate a disposable test image entirely in memory.
+          final png = await tester.runAsync(() async {
+            final recorder = ui.PictureRecorder();
+            ui.Canvas(recorder).drawColor(const ui.Color(0xff4285f4), ui.BlendMode.src);
+            final picture = recorder.endRecording();
+            final image = await picture.toImage(2, 2);
+            try {
+              return (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
+            } finally {
+              image.dispose();
+              picture.dispose();
+            }
+          });
+          await openPanel(editable: false, loadLogo: (_) async => png);
+          expect(find.bySemanticsLabel('AIMS landlord logo'), findsOneWidget);
+          await openPanel(editable: false, loadLogo: (_) async => throw StateError('Read declined'));
+          expect(find.text('Logo preview unavailable'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+          await openPanel(editable: false, loadLogo: (_) async => null);
+          expect(find.text('No logo uploaded'), findsOneWidget);
           expect(clear, findsNothing);
           await openPanel();
           expect(tester.getCenter(clear).dx, tester.getCenter(replace).dx);
