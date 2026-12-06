@@ -7,6 +7,11 @@ import 'package:buff_helper/pag_helper/model/list/mdl_list_col_controller.dart';
 import 'package:buff_helper/pag_helper/model/mdl_pag_app_config.dart';
 import 'package:buff_helper/pag_helper/model/mdl_pag_user.dart';
 import 'package:buff_helper/up_helper/exceptions.dart';
+import 'package:buff_helper/pag_helper/wgt/wgt_comm_button.dart';
+import 'package:buff_helper/xt_ui/wdgt/info/get_error_text_prompt.dart';
+import 'package:buff_helper/xt_ui/wdgt/input/wgt_text_field2.dart';
+import 'package:buff_helper/xt_ui/wdgt/wgt_pag_wait.dart';
+import 'package:buff_helper/xt_ui/xt_helpers.dart';
 import 'package:material_ui/material_ui.dart';
 
 class WgtCreatePdmDevice extends StatefulWidget {
@@ -28,7 +33,6 @@ class WgtCreatePdmDevice extends StatefulWidget {
 }
 
 class _WgtCreatePdmDeviceState extends State<WgtCreatePdmDevice> {
-  final _formKey = GlobalKey<FormState>();
   final _values = <String, String>{};
   late final _fields = _getFields();
 
@@ -64,10 +68,9 @@ class _WgtCreatePdmDeviceState extends State<WgtCreatePdmDevice> {
   }
 
   Future<void> _create() async {
-    if (_saving || _createdName != null || !_formKey.currentState!.validate()) {
+    if (_saving || _createdName != null) {
       return;
     }
-    _formKey.currentState!.save();
     setState(() {
       _saving = true;
       _error = null;
@@ -95,58 +98,118 @@ class _WgtCreatePdmDeviceState extends State<WgtCreatePdmDevice> {
     }
   }
 
+  bool _isRequired(MdlListColController field) =>
+      field.opInfo?['is_value_required'] != 'false';
+
+  String? _validate(MdlListColController field, String value) =>
+      getPdmDeviceValidator(field.colKey, isValueRequired: _isRequired(field))(
+        value.trim(),
+      );
+
+  void _updateField(String key, String value) {
+    setState(() {
+      _values[key] = value.trim();
+      _error = null;
+    });
+  }
+
+  Widget _buildField(MdlListColController field) {
+    return WgtTextField(
+      key: ValueKey(field.colKey),
+      appConfig: widget.appConfig,
+      enabled: !_saving && _createdName == null,
+      labelText: _isRequired(field)
+          ? '${field.colTitle} (Required)'
+          : field.colTitle,
+      hintText: field.colTitle,
+      validator: (String value) => _validate(field, value),
+      onChanged: (String value) => _updateField(field.colKey, value),
+      onClear: () => _updateField(field.colKey, ''),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final category = widget.category.label;
+    final theme = Theme.of(context);
     return Center(
-      child: SizedBox(
-        width: 395,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 395),
         child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: FutureBuilder<List<MdlListColController>>(
-            future: _fields,
-            builder: (context, snapshot) {
-              if (snapshot.hasError) {
-                return Text(
-                  getErrorText(
-                    snapshot.error,
-                    defaultErrorText: 'Could not load device fields',
-                  ),
-                );
-              }
-              final fields = snapshot.data;
-              if (fields == null) return const LinearProgressIndicator();
-              if (_createdName case final name?) return Text('Created $name');
-              return Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Create ${widget.category.label}',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    for (final field in fields)
-                      TextFormField(
-                        enabled: !_saving,
-                        decoration: InputDecoration(labelText: field.colTitle),
-                        validator: (value) => getPdmDeviceValidator(
-                          field.colKey,
-                          isValueRequired:
-                              field.opInfo?['is_value_required'] != 'false',
-                        )(value?.trim() ?? ''),
-                        onSaved: (value) =>
-                            _values[field.colKey] = value?.trim() ?? '',
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Column(
+            children: [
+              verticalSpaceRegular,
+              Text('Create $category', style: theme.textTheme.titleLarge),
+              verticalSpaceRegular,
+              FutureBuilder<List<MdlListColController>>(
+                future: _fields,
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return getErrorTextPrompt(
+                      context: context,
+                      errorText: getErrorText(
+                        snapshot.error,
+                        defaultErrorText: 'Could not load device fields',
                       ),
-                    const SizedBox(height: 12),
-                    FilledButton(
-                      onPressed: _saving ? null : _create,
-                      child: Text(_saving ? 'Creating…' : 'Create'),
-                    ),
-                    if (_error case final message?) Text(message),
-                  ],
-                ),
-              );
-            },
+                    );
+                  }
+                  final fields = snapshot.data;
+                  if (fields == null) return const WgtPagWait();
+                  final ready =
+                      !_saving &&
+                      _createdName == null &&
+                      fields.every(
+                        (field) =>
+                            _validate(field, _values[field.colKey] ?? '') ==
+                            null,
+                      );
+                  return Column(
+                    children: [
+                      Container(
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color: theme.hintColor.withAlpha(30),
+                          ),
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 5,
+                        ),
+                        child: Column(
+                          children: fields.map(_buildField).toList(),
+                        ),
+                      ),
+                      verticalSpaceRegular,
+                      WgtCommButton(
+                        enabled: ready,
+                        label: _saving
+                            ? 'Creating…'
+                            : _createdName == null
+                            ? 'Create $category'
+                            : '✓ $category created',
+                        onPressed: ready ? _create : null,
+                      ),
+                      if (_error case final message?)
+                        getErrorTextPrompt(
+                          context: context,
+                          errorText: message,
+                        ),
+                      if (_createdName case final name?)
+                        Padding(
+                          padding: const EdgeInsets.all(5),
+                          child: Text(
+                            '$category $name created',
+                            style: TextStyle(color: theme.colorScheme.primary),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+              verticalSpaceRegular,
+            ],
           ),
         ),
       ),
