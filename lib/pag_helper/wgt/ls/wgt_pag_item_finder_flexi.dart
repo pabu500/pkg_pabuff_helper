@@ -1384,8 +1384,9 @@ class _WgtPagItemFinderFlexiState extends State<WgtPagItemFinderFlexi> {
         singleIdFilter: singleIdFilterKey, inputWidth: inputWidth);
 
     if (list.isEmpty) {
-      return SizedBox(width: widget.width ?? (_isCompactMode ? 210 : 308));
-    } else {}
+      if (_isCompactMode) return const SizedBox.shrink();
+      return SizedBox(width: widget.width ?? 308);
+    }
 
     return Container(
       decoration: blockDecoration,

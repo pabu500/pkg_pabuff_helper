@@ -2192,7 +2192,8 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                   _errorText = '';
 
                   if (_listControllerList.isEmpty) {
-                    if (itemFindResult['list_config'] == null) {
+                    final configs = itemFindResult['list_config'];
+                    if (configs == null && widget.listController == null) {
                       setState(() {
                         _isFetchingItemList = false;
                         _errorText = 'Failed to get list config';
@@ -2200,7 +2201,7 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                       return;
                     }
 
-                    for (var config in itemFindResult['list_config']) {
+                    for (var config in configs ?? const []) {
                       _listControllerList.add(
                         MdlPagListController.fromJson(
                           config,
