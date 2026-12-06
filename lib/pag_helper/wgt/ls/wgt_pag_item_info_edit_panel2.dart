@@ -63,6 +63,7 @@ class WgtPagItemInfoEditPanel2 extends StatefulWidget {
     this.loadLandlordLogo,
     this.onClose,
     this.onUpdate,
+    this.onLocationUpdated,
     this.onScopeTreeUpdate,
     this.validateTreeChildren,
     this.customProperties,
@@ -81,6 +82,7 @@ class WgtPagItemInfoEditPanel2 extends StatefulWidget {
   final dynamic itemTypeEnum;
   final Function? onClose;
   final Function? onUpdate;
+  final VoidCallback? onLocationUpdated;
   final Function? onScopeTreeUpdate;
   final Function? validateTreeChildren;
   final Map<String, dynamic>? customProperties;
@@ -1548,7 +1550,11 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
   }
 
   Widget getItemScopeSetter() {
-    if ((widget.itemScopeMap ?? {}).isEmpty) {
+    final isPdmDevice = widget.itemKind == PagItemKind.device &&
+        pdmDeviceIdentityKeys.containsKey(widget.itemTypeEnum) &&
+        _loggedInUser?.selectedScope.projectProfile?.name == 'sp_pdm';
+    if ((widget.itemScopeMap ?? {}).isEmpty ||
+        (isPdmDevice && widget.itemTypeEnum != PagDeviceCat.controller)) {
       return Container();
     }
     if (widget.itemKind == PagItemKind.jobType ||
@@ -1605,6 +1611,7 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
             labelWidth: 130,
             itemScopeMap: widget.itemScopeMap!,
             forItemKind: widget.itemKind,
+            editSavedDeviceLocation: isPdmDevice,
             isFlexiScope: isFlexiScope,
             forScopeType: widget.itemTypeEnum is PagScopeType
                 ? widget.itemTypeEnum
@@ -1635,12 +1642,27 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
                 dev.log('Invalid profile type');
                 return {};
               }
+              final refreshController = widget.onLocationUpdated ?? widget.onUpdate;
               List<Map<String, dynamic>> result = await _updateProfile(
                 isFlexiScope ? 'scope_id' : scopeIdColName,
                 profile.id.toString(),
                 scopeProfileIdColName: scopeIdColName,
               );
               Map<String, dynamic> resultMap = result[0];
+              if (isPdmDevice) {
+                if (resultMap['error'] == null) {
+                  if (mounted) setState(() => _fieldUpdated = true);
+                  refreshController?.call();
+                } else if (mounted) {
+                  final error = resultMap['error'];
+                  final detail = error is Map ? error['status'] : error;
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    content: Text(getErrorText(detail, defaultErrorText: 'Error updating location')),
+                  ));
+                }
+                return resultMap;
+              }
+              if (!mounted) return resultMap;
               if (resultMap['error'] == null) {
                 setState(() {
                   _fieldUpdated = true;

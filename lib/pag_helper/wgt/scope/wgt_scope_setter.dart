@@ -41,6 +41,7 @@ class WgtScopeSetter extends StatefulWidget {
     this.isFlexiScope = false,
     this.autoCascadeScopeFilter = true,
     this.updateUiOnly = false,
+    this.editSavedDeviceLocation = false,
     this.allowProjectScope = false,
   });
 
@@ -64,6 +65,9 @@ class WgtScopeSetter extends StatefulWidget {
   final bool autoCascadeScopeFilter;
   final bool
   updateUiOnly; // if true, the scope setter will not commit the scope
+  /// Load choices for the saved location group and wait for the device write
+  /// before accepting the new location as the original selection.
+  final bool editSavedDeviceLocation;
   final bool allowProjectScope;
 
   @override
@@ -140,6 +144,7 @@ class _WgtScopeSetterState extends State<WgtScopeSetter> {
   bool? _showCommitted;
   late String _committedMessage;
   bool _isEditing = false;
+  bool _savingDeviceLocation = false;
   bool _isReset = false;
   bool _isModified = false;
   bool _childrenListFetched = false;
@@ -216,6 +221,7 @@ class _WgtScopeSetterState extends State<WgtScopeSetter> {
         ),
       );
 
+      if (!mounted) return;
       dev.log('getScopeChildrenList result');
 
       if (result['scope_info_list'] == null) {
@@ -272,7 +278,7 @@ class _WgtScopeSetterState extends State<WgtScopeSetter> {
     }
     dev.log('locationList: ${_locationList.map((e) => e.name).toList()}');
 
-    _selectedLocationGroupProfile?.locationList = _locationList;
+    _selectedLocationGroupProfile?.locationList = List.of(_locationList);
 
     if (widget.autoCascadeScopeFilter && _locationList.length == 1) {
       _selectedLocation = _locationList.first;
@@ -661,7 +667,8 @@ class _WgtScopeSetterState extends State<WgtScopeSetter> {
 
   @override
   Widget build(BuildContext context) {
-    bool pullChildrenList = false;
+    bool pullChildrenList = widget.editSavedDeviceLocation &&
+        _selectedLocationGroupProfile != null && !_childrenListFetched;
 
     if (_isModified && !_childrenListFetched) {
       pullChildrenList = true;
@@ -1550,7 +1557,8 @@ class _WgtScopeSetterState extends State<WgtScopeSetter> {
                             bool updateUiOnly = false;
                             if (widget.forItemKind == PagItemKind.tariff ||
                                 widget.forItemKind == PagItemKind.tenant ||
-                                widget.forItemKind == PagItemKind.device ||
+                                (widget.forItemKind == PagItemKind.device &&
+                                    !widget.editSavedDeviceLocation) ||
                                 widget.forItemKind == PagItemKind.acl) {
                               updateUiOnly = true;
                             }
@@ -1597,17 +1605,30 @@ class _WgtScopeSetterState extends State<WgtScopeSetter> {
 
                               widget.onScopeSet?.call(scope);
                             } else {
-                              // commit to db
+                              if (widget.editSavedDeviceLocation) {
+                                setState(() {
+                                  _savingDeviceLocation = true;
+                                  _isEditing = false;
+                                });
+                              }
                               final result = await widget.onScopeSet?.call(
                                 scope,
                               );
 
+                              if (!mounted) return;
+                              if (_savingDeviceLocation) {
+                                setState(() => _savingDeviceLocation = false);
+                              }
                               if (result == null) {
                                 dev.log('Error setting scope');
 
                                 return;
                               }
 
+                              if (widget.editSavedDeviceLocation && result['error'] != null) {
+                                _restoreInitialScope();
+                                return;
+                              }
                               if (result['error'] == null) {
                                 _errorText = '';
                                 _updateOriginalScope();
@@ -1645,7 +1666,7 @@ class _WgtScopeSetterState extends State<WgtScopeSetter> {
                             }
                           },
                   )
-                : !widget.isEditable
+                : !widget.isEditable || _savingDeviceLocation
                 ? Container()
                 : IconButton(
                     icon: Icon(Icons.edit, color: Theme.of(context).hintColor),

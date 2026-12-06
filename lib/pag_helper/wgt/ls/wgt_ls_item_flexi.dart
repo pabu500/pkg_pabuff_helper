@@ -915,6 +915,11 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                         listController: _selectedListController,
                         itemScopeMap: itemScopeMap,
                         itemInfoMap: item,
+                        onLocationUpdated: () {
+                          if (mounted) {
+                            setState(() => _listContentRefreshKey = UniqueKey());
+                          }
+                        },
                         loadLandlordLogo: _fetchLandlordLogo,
                         onScopeTreeUpdate: widget.onScopeTreeUpdate,
                         validateTreeChildren: widget.validateTreeChildren,

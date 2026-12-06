@@ -6,6 +6,8 @@ import 'package:buff_helper/pag_helper/model/acl/mdl_pag_svc_claim.dart';
 import 'package:buff_helper/pag_helper/model/list/mdl_list_col_controller.dart';
 import 'package:buff_helper/pag_helper/model/mdl_pag_app_config.dart';
 import 'package:buff_helper/pag_helper/model/mdl_pag_user.dart';
+import 'package:buff_helper/pag_helper/model/scope/mdl_pag_location.dart';
+import 'package:buff_helper/pag_helper/wgt/scope/wgt_scope_setter.dart';
 import 'package:buff_helper/up_helper/exceptions.dart';
 import 'package:buff_helper/pag_helper/wgt/wgt_comm_button.dart';
 import 'package:buff_helper/xt_ui/wdgt/info/get_error_text_prompt.dart';
@@ -36,6 +38,8 @@ class _WgtCreatePdmDeviceState extends State<WgtCreatePdmDevice> {
   final _values = <String, String>{};
   late final _fields = _getFields();
 
+  int? _locationId;
+  Key _scopeSetterKey = UniqueKey();
   bool _saving = false;
   String? _createdName;
   String? _error;
@@ -79,11 +83,16 @@ class _WgtCreatePdmDeviceState extends State<WgtCreatePdmDevice> {
       final result = await doPagCreateDevice(widget.user, widget.appConfig, {
         'scope': widget.user.selectedScope.toScopeMap(),
         'device_cat': widget.category.value,
+        if (_locationId != null) 'location_id': _locationId,
         for (final entry in _values.entries)
           if (entry.value.isNotEmpty) entry.key: entry.value,
       }, _claim());
       if (!mounted) return;
-      setState(() => _createdName = result['name'] as String);
+      setState(() {
+        _createdName = result['name'] as String;
+        _locationId = null;
+        _scopeSetterKey = UniqueKey();
+      });
       widget.onCreated?.call();
     } catch (error) {
       if (!mounted) return;
@@ -156,10 +165,16 @@ class _WgtCreatePdmDeviceState extends State<WgtCreatePdmDevice> {
                   }
                   final fields = snapshot.data;
                   if (fields == null) return const WgtPagWait();
+                  final inputs = fields.where(
+                    (field) => field.colKey != 'location_id',
+                  );
+                  final showLocation =
+                      widget.category == PagDeviceCat.controller &&
+                      fields.any((field) => field.colKey == 'location_id');
                   final ready =
                       !_saving &&
                       _createdName == null &&
-                      fields.every(
+                      inputs.every(
                         (field) =>
                             _validate(field, _values[field.colKey] ?? '') ==
                             null,
@@ -178,7 +193,22 @@ class _WgtCreatePdmDeviceState extends State<WgtCreatePdmDevice> {
                           vertical: 5,
                         ),
                         child: Column(
-                          children: fields.map(_buildField).toList(),
+                          children: [
+                            ...inputs.map(_buildField),
+                            if (showLocation)
+                              WgtScopeSetter(
+                                key: _scopeSetterKey,
+                                labelWidth: 105,
+                                appConfig: widget.appConfig,
+                                forItemKind: PagItemKind.device,
+                                isEditable: !_saving && _createdName == null,
+                                onScopeSet: (profile) {
+                                  if (profile is MdlPagLocation) {
+                                    setState(() => _locationId = profile.id);
+                                  }
+                                },
+                              ),
+                          ],
                         ),
                       ),
                       verticalSpaceRegular,

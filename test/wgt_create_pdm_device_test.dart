@@ -8,20 +8,27 @@ import 'package:buff_helper/pag_helper/model/mdl_pag_user.dart';
 import 'package:buff_helper/pag_helper/pag_project_repo.dart';
 import 'package:buff_helper/pag_helper/wgt/app/am/wgt_create_device.dart';
 import 'package:buff_helper/pag_helper/wgt/wgt_comm_button.dart';
+import 'package:buff_helper/pag_helper/model/provider/pag_user_provider.dart';
+import 'package:buff_helper/pag_helper/wgt/scope/wgt_scope_setter.dart';
+import 'package:provider/provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'wgt_scope_setter_test.dart' show ScopeFixture, select;
+
 void main() {
-  for (final (category, key, title, value) in [
-    (PagDeviceCat.controller, 'mac', 'MAC', '02:00:00:00:00:01'),
-    (PagDeviceCat.daq, 'serial', 'DAQ S/N', 'DAQ-1'),
-    (PagDeviceCat.sensor, 'backend_sensor_id', 'S/N', '12345678'),
+  for (final (category, key, title, value, pickLocation) in [
+    (PagDeviceCat.controller, 'mac', 'MAC', '02:00:00:00:00:01', false),
+    (PagDeviceCat.controller, 'mac', 'MAC', '02:00:00:00:00:01', true),
+    (PagDeviceCat.daq, 'serial', 'DAQ S/N', 'DAQ-1', false),
+    (PagDeviceCat.sensor, 'backend_sensor_id', 'S/N', '12345678', false),
   ]) {
     testWidgets(
-      '${category.label} create validates, clears and submits the current fields',
+      '${category.label} create validates, clears and submits the current fields (pick location: $pickLocation)',
       (tester) async {
+        final fixture = ScopeFixture();
         final user = MdlPagUser(id: 1, username: 'tester');
         user.selectedScope.projectProfile = MdlPagProjectProfile(
           id: 1,
@@ -30,31 +37,57 @@ void main() {
           timezone: 8,
           portalProjectScope: PagPortalProjectScope.SP_PDM,
           appContextConfigList: [],
+          siteGroupProfileList: [fixture.siteGroup],
         );
         final requests = <Map<String, dynamic>>[];
         var created = 0;
         await http.runWithClient(
           () async {
             await tester.pumpWidget(
-              MaterialApp(
-                home: Scaffold(
-                  body: WgtCreateDevice(
-                    itemTypeEnum: category,
-                    loggedInUser: user,
-                    onCreated: () => created++,
-                    appConfig: MdlPagAppConfig(
-                      portalType: PagPortalType.pagConsole,
-                      lazyLoadScope: '',
-                      loadDashboard: false,
-                      userSvcEnv: 'dev',
-                      oreSvcEnv: 'dev',
-                      activePortalPagProjectScopeList: [],
+              ChangeNotifierProvider.value(
+                value: PagUserProvider()..setCurrentUser(user),
+                child: MaterialApp(
+                  home: Scaffold(
+                    body: WgtCreateDevice(
+                      itemTypeEnum: category,
+                      loggedInUser: user,
+                      onCreated: () => created++,
+                      appConfig: MdlPagAppConfig(
+                        portalType: PagPortalType.pagConsole,
+                        lazyLoadScope: '',
+                        loadDashboard: false,
+                        userSvcEnv: 'dev',
+                        oreSvcEnv: 'dev',
+                        activePortalPagProjectScopeList: [],
+                      ),
                     ),
                   ),
                 ),
               ),
             );
             await tester.pumpAndSettle();
+            final setter = find.byType(WgtScopeSetter);
+            final isController = category == PagDeviceCat.controller;
+            expect(setter, isController ? findsOneWidget : findsNothing);
+            expect(find.byKey(const ValueKey('location_id')), findsNothing);
+            final initialKey = isController ? tester.widget(setter).key : null;
+            if (pickLocation) {
+              final edit = find.descendant(
+                of: setter,
+                matching: find.byIcon(Icons.edit),
+              );
+              await tester.ensureVisible(edit);
+              await tester.tap(edit);
+              await tester.pumpAndSettle();
+              await select(tester, fixture.siteGroup);
+              final confirm = find.descendant(
+                of: setter,
+                matching: find.byIcon(Icons.check),
+              );
+              await tester.ensureVisible(confirm);
+              await tester.tap(confirm);
+              await tester.pumpAndSettle();
+            }
             final button = find.byType(WgtCommButton);
             final input = find.byType(TextField);
             expect(
@@ -69,13 +102,28 @@ void main() {
             await tester.pump();
             expect(tester.widget<WgtCommButton>(button).enabled, isFalse);
             await tester.enterText(input.first, ' $value ');
-            await tester.enterText(input.last, ' bench ');
+            await tester.enterText(
+              find.descendant(
+                of: find.byKey(const ValueKey('label')),
+                matching: input,
+              ),
+              ' bench ',
+            );
             await tester.pump();
+            await tester.ensureVisible(button);
             await tester.tap(button);
             await tester.pumpAndSettle();
             expect(requests.single['device_cat'], category.value);
             expect(requests.single[key], value);
             expect(requests.single['label'], 'bench');
+            if (pickLocation) {
+              expect(requests.single['location_id'], fixture.location.id);
+            } else {
+              expect(requests.single.containsKey('location_id'), isFalse);
+            }
+            if (isController) {
+              expect(tester.widget(setter).key, isNot(initialKey));
+            }
             expect(created, 1);
             expect(
               find.text('${category.label} device-1 created'),
@@ -105,6 +153,15 @@ void main() {
                                 'is_value_required': 'true',
                               },
                             },
+                            if (category == PagDeviceCat.controller)
+                              {
+                                'col_key': 'location_id',
+                                'title': 'Location ID',
+                                'op_info': {
+                                  'op': 'form_create',
+                                  'is_value_required': 'false',
+                                },
+                              },
                             {
                               'col_key': 'label',
                               'title': 'Label',
@@ -117,6 +174,23 @@ void main() {
                         },
                       ],
                     },
+                  },
+                }),
+                200,
+              );
+            }
+            if (query.containsKey('parent_id')) {
+              expect(query['parent_id'], fixture.locationGroup.id.toString());
+              return http.Response(
+                jsonEncode({
+                  'data': {
+                    'scope_info_list': [
+                      {
+                        'id': fixture.location.id.toString(),
+                        'name': fixture.location.name,
+                        'label': fixture.location.label,
+                      },
+                    ],
                   },
                 }),
                 200,
