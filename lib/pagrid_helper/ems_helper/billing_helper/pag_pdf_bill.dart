@@ -1879,6 +1879,15 @@ class PagPdfBillCwP2 {
     PagMeterType? meterType = PagMeterType.byTag(targetMeterTypeTag);
     assert(meterType != PagMeterType.unknown, 'meterType cannot be unknown');
 
+    final frozen = cwFrozenMeterSection(
+      singularUsageInfo,
+      targetMeterTypeTag,
+      icon: pw.IconData(meterType.iconData.codePoint),
+      normal: styleNormal,
+      tiny: styleTiny,
+    );
+    if (frozen != null) return frozen;
+
     String slotFromTimestampStr = singularUsageInfo['from_timestamp'] ?? '';
     String slotToTimestampStr = singularUsageInfo['to_timestamp'] ?? '';
     assert(

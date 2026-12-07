@@ -236,6 +236,39 @@ void main() {
         }
       },
     );
+    test('Gen$gen prints frozen meter rows without a live meter lookup', () async {
+      final slot = <String, dynamic>{
+        'from_timestamp': '2026-09-01T00:00:00',
+        'to_timestamp': '2026-10-01T00:00:00',
+        'billed_meter_details': {
+          'version': 1,
+          'sections': [
+            {
+              'meter_type': 'E',
+              'label': 'Electricity',
+              'unit': 'kWh',
+              'rows': [
+                ['Frozen Tower', 'SN-ARCHIVED', '#01-01', '12', '13', '2.0', '2.000', '0.67'],
+              ],
+            },
+            {
+              'meter_type': 'W',
+              'unit': 'CuM',
+              'manual_usage': '1234',
+              'display_usage': '1,234',
+            },
+          ],
+        },
+      };
+      final doc = pw.Document();
+      doc.addPage(await _invoice(gen, null, singularUsage: [slot]).getPage2());
+      final bytes = await doc.save();
+      expect(doc.document.pdfPageList.pages, hasLength(1));
+      final output = Platform.environment['CWP2_PDF_PREVIEW_DIR'];
+      if (output != null) {
+        await File('$output/gen$gen-frozen-meter.pdf').writeAsBytes(bytes);
+      }
+    });
     test('Gen$gen charts paginate and leave billing data unchanged', () async {
       final trending = <Map<String, dynamic>>[
         for (var month = 9; month >= 2; month--)
