@@ -314,6 +314,7 @@ class PagUrlBase {
 
   //item
   static const String eptGetItemList = '/item/get_item_list';
+  static const String eptGetAmgrLogo = '/item/get_amgr_logo';
   static const String eptGetLandlordLogo = '/item/get_landlord_logo';
   static const String eptGetItemList2 = '/item/get_item_list2';
   static const String eptGetItemInfo = '/item/get_item_info';

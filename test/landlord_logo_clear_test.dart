@@ -21,8 +21,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 void main() {
+  for (final type in [PagOrgType.landlord, PagOrgType.amgr]) {
+    testLogoProperties(type);
+  }
+}
+
+void testLogoProperties(PagOrgType type) {
   testWidgets(
-    'clear is below replace and removes the saved logo only on success',
+    '${type.label} clear is below replace and removes the saved logo only on success',
     (tester) async {
       FlutterSecureStorage.setMockInitialValues({
         'pag_user_token': 'e30.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDB9.signature',
@@ -65,12 +71,12 @@ void main() {
                   appConfig: appConfig,
                   strItemIndex: '2',
                   itemKind: PagItemKind.org,
-                  itemTypeEnum: PagOrgType.landlord,
+                  itemTypeEnum: type,
                   itemDisplayName: 'AIMS',
                   fieldList: const [],
                   isEditableByAcl: editable,
-                  loadLandlordLogo: loadLogo,
-                  itemInfoMap: {'has_landlord_logo': stored},
+                  loadOrganizationLogo: loadLogo,
+                  itemInfoMap: {'has_${type.value}_logo': stored},
                 ),
               ),
             ),
@@ -99,7 +105,8 @@ void main() {
             }
           });
           await openPanel(editable: false, loadLogo: (_) async => png);
-          expect(find.bySemanticsLabel('AIMS landlord logo'), findsOneWidget);
+          expect(find.text('${type.label} Logo'), findsOneWidget);
+          expect(find.bySemanticsLabel('AIMS ${type.label.toLowerCase()} logo'), findsOneWidget);
           await openPanel(editable: false, loadLogo: (_) async => throw StateError('Read declined'));
           expect(find.text('Logo preview unavailable'), findsOneWidget);
           expect(tester.takeException(), isNull);
@@ -129,7 +136,7 @@ void main() {
         () => MockClient((req) async {
           final query = jsonDecode(req.body)['request'];
           expect(query['item_id_value'], '2');
-          expect(query['item_type'], 'landlord');
+          expect(query['item_type'], type.value);
           expect(query['update_key_str'], 'logo_png_base64');
           expect(query['op_list'][0]['logo_png_base64'], '');
           writes++;

@@ -43,6 +43,7 @@ import '../../def_helper/dh_acl.dart';
 import '../../def_helper/dh_meter_group.dart';
 import '../../def_helper/dh_page_route.dart';
 import '../../def_helper/dh_pag_acl.dart';
+import '../../def_helper/dh_pag_org.dart';
 import '../../model/mdl_pag_app_config.dart';
 import '../app/am/wgt_am_meter_group_assignment2.dart';
 import '../app/am/wgt_create_device.dart';
@@ -401,17 +402,19 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
     }
   }
 
-  Future<Uint8List?> _fetchLandlordLogo(String id) async {
+  Future<Uint8List?> _fetchOrganizationLogo(String id, PagOrgType type) async {
     final row = await ex2(
-      endpoint: PagUrlBase.eptGetLandlordLogo,
+      endpoint: type == PagOrgType.amgr
+          ? PagUrlBase.eptGetAmgrLogo
+          : PagUrlBase.eptGetLandlordLogo,
       crudType: 'read',
-      opStr: 'read landlord logo',
+      opStr: 'read ${type.label} logo',
       appConfig: widget.appConfig,
       queryMap: {
         'scope': loggedInUser!.selectedScope.toScopeMap(),
         if (_queryMap['item_scope'] != null) 'item_scope': _queryMap['item_scope'],
         'item_kind': 'org',
-        'item_type': 'landlord',
+        'item_type': type.value,
         'id': id,
       },
       svcClaim: _listClaim(),
@@ -906,13 +909,13 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                       };
                     }
 
+                    final itemType = widget.itemTypeEnum ?? widget.listController?.itemTypeEnum;
                     xtShowModelBottomSheet(
                       context,
                       WgtPagItemInfoEditPanel2(
                         appConfig: widget.appConfig,
                         itemKind: widget.itemKind,
-                        itemTypeEnum: widget.itemTypeEnum ??
-                            widget.listController?.itemTypeEnum,
+                        itemTypeEnum: itemType,
                         // widget.listController?.itemType?.value,
                         strItemIndex: item['id'],
                         fieldList: fieldList,
@@ -926,7 +929,9 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                             setState(() => _listContentRefreshKey = UniqueKey());
                           }
                         },
-                        loadLandlordLogo: _fetchLandlordLogo,
+                        loadOrganizationLogo: itemType is PagOrgType
+                            ? (id) => _fetchOrganizationLogo(id, itemType)
+                            : null,
                         onScopeTreeUpdate: widget.onScopeTreeUpdate,
                         validateTreeChildren: widget.validateTreeChildren,
                         customProperties: customProperties,
