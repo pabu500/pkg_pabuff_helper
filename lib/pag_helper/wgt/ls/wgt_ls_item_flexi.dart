@@ -218,6 +218,11 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
   late final bool _legacyIsEditableByAcl;
 
   bool get _isLandlordSoa => widget.soaView == PageSectionView.landlordOpsView;
+  bool get _allowColumnCustomization =>
+      !_isLandlordSoa &&
+      !(widget.itemKind == PagItemKind.bill &&
+          widget.listContextType == PagListContextType.infoTp);
+
   bool get isEditableByAcl =>
       !_isLandlordSoa && (widget.isEditableByAcl ?? _legacyIsEditableByAcl);
   bool get isCreatableByAcl =>
@@ -374,7 +379,8 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
           }
         }
 
-        if (widget.aclResLabel == null || widget.aclResLabel!.isEmpty) {
+        if (_allowColumnCustomization &&
+            (widget.aclResLabel == null || widget.aclResLabel!.isEmpty)) {
           _updateCustomize();
         }
 
@@ -2661,7 +2667,7 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
           listPrefix: _getListPrefix(),
           aclResLabel: widget.aclResLabel,
           aclListOperation: widget.aclListOperation,
-          allowColumnCustomization: !_isLandlordSoa,
+          allowColumnCustomization: _allowColumnCustomization,
           onResult: (Map<String, dynamic> result) {
             if (result['query_map'] is Map) {
               _queryMap = Map<String, dynamic>.from(result['query_map']);
