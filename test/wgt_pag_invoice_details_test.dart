@@ -169,7 +169,7 @@ void main() {
       'Billing address line 1',
       'Principal address',
       'UEN',
-      'Landlord logo',
+      'Invoice logo',
     ]) {
       final row = find.ancestor(
         of: find.text(label),

@@ -74,7 +74,7 @@ class WgtPagInvoiceDetails extends StatelessWidget {
                   'Address line $line',
                   billInfo['amgr_address_line_$line'],
                 ),
-              _fieldRow('Landlord logo', _landlordLogo()),
+              _fieldRow('Invoice logo', _invoiceLogo()),
             ]),
             _section(context, 'Remittance', [
               _field('Bank name', billInfo['amgr_bank_label']),
@@ -121,7 +121,7 @@ class WgtPagInvoiceDetails extends StatelessWidget {
     );
   }
 
-  Widget _landlordLogo() {
+  Widget _invoiceLogo() {
     final logo = decodeLandlordLogoBytes(
       billInfo['landlord_logo_png_base64']?.toString(),
     );
@@ -133,7 +133,7 @@ class WgtPagInvoiceDetails extends StatelessWidget {
         logo,
         height: 52,
         fit: BoxFit.contain,
-        semanticLabel: 'Landlord logo preview',
+        semanticLabel: 'Invoice logo preview',
         errorBuilder: (context, error, stackTrace) => const Text(_missing),
       ),
     );

@@ -93,13 +93,19 @@ void main() {
   );
   for (final gen in [2, 3]) {
     test(
-      'Gen$gen compiled invoices retain each landlord logo when saved',
+      'Gen$gen compiled invoices retain each invoice’s AMGR logo when saved',
       () async {
         final fallback = pw.MemoryImage(await _testPng(1));
+        final prepare = gen == 2 ? prepCalcedBillInfoRl : prepCalcedBillInfoRl2;
         final invoices = [
-          _invoice(gen, null, landlordLogo: base64Encode(await _testPng(7))),
-          _invoice(gen, null, landlordLogo: base64Encode(await _testPng(9))),
-          _invoice(gen, null),
+          for (final width in [7, 9, 0])
+            _invoice(gen, null, invoiceLogo: prepare({
+              'from_timestamp': '2026-09-01T00:00:00',
+              'to_timestamp': '2026-10-01T00:00:00',
+              'mini_soa_info': <String, dynamic>{},
+              'interest_info': <String, dynamic>{},
+              if (width > 0) 'landlord_logo_png_base64': base64Encode(await _testPng(width)),
+            })['landlordLogoPngBase64'] as String?),
         ];
         final doc = pw.Document();
         for (final invoice in invoices) {
@@ -277,7 +283,7 @@ dynamic _invoice(
   int gen,
   List<Map<String, dynamic>>? trending, {
   List<Map<String, dynamic>> singularUsage = const [],
-  String? landlordLogo,
+  String? invoiceLogo,
   String principalAddress = '',
   List<Map<String, dynamic>>? electricityTrending,
 }) {
@@ -348,7 +354,7 @@ dynamic _invoice(
     #baseColor: PdfColors.blueGrey,
     #accentColor: PdfColors.blueGrey,
     #assetFolder: null,
-    #landlordLogoPngBase64: landlordLogo,
+    #landlordLogoPngBase64: invoiceLogo,
     #tenantSingularUsageInfoList: List<Map<String, dynamic>>.of(singularUsage),
     #miniSoaInfo: null,
     #billedAmgrCompanyTradingName: null,
