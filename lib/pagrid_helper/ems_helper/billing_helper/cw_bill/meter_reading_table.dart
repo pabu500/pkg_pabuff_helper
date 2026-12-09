@@ -46,6 +46,85 @@ pw.Table cwMeterReadingTable({
   );
 }
 
+/// Returns printable rows from the billed details only, for both drafts and issued bills.
+List<List<String>> cwManualMeterRows(Map<String, dynamic> singular) {
+  final snapshot = singular['billed_meter_details'];
+  if (snapshot == null) return [];
+  if (snapshot['version'] != 1) {
+    throw const FormatException('Unknown meter snapshot version');
+  }
+  return [
+    for (final section in snapshot['sections'] as List)
+      for (final row in section['manual_meter_usage'] as List? ?? const [])
+        [
+          row['meter_sn']?.toString() ?? '',
+          row['meter_location']?.toString() ?? '',
+          '${_manualMeterTime(row['from_timestamp'])} to\n'
+              '${_manualMeterTime(row['to_timestamp'])}',
+          'Manual',
+          '', // Previous reading does not apply to manual quantities.
+          '', // Current reading does not apply to manual quantities.
+          '${row['quantity']} ${row['unit'] ?? ''}'.trim(),
+          row['rate']?.toString() ?? '',
+          row['amount']?.toString() ?? '',
+        ],
+  ];
+}
+
+String _manualMeterTime(dynamic value) {
+  final timestamp = value?.toString().replaceFirst('T', ' ') ?? '';
+  return timestamp.replaceFirst(RegExp(r' 00:00(?::00(?:\.0+)?)?$'), '');
+}
+
+/// A spanning table: keep it directly in the MultiPage widget list.
+pw.Table cwManualMeterTable({
+  required pw.TextStyle style,
+  required List<List<String>> rows,
+}) {
+  const headings = [
+    'Meter S/N',
+    'Location',
+    'Usage interval',
+    'Source',
+    'Previous Read',
+    'Current Read',
+    'Quantity',
+    r'Rate ($)',
+    r'Amount ($)',
+  ];
+  return pw.Table(
+    border: pw.TableBorder.all(color: PdfColors.grey600, width: 0.5),
+    columnWidths: const {
+      0: pw.FlexColumnWidth(1.3),
+      1: pw.FlexColumnWidth(1.5),
+      2: pw.FlexColumnWidth(2),
+      3: pw.FlexColumnWidth(0.7),
+      4: pw.FlexColumnWidth(0.75),
+      5: pw.FlexColumnWidth(0.75),
+      6: pw.FlexColumnWidth(1),
+      7: pw.FlexColumnWidth(0.8),
+      8: pw.FlexColumnWidth(0.8),
+    },
+    defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
+    children: [
+      for (final (index, values) in [headings, ...rows].indexed)
+        pw.TableRow(
+          repeat: index == 0,
+          children: [
+            for (final value in values)
+              pw.Padding(
+                padding: const pw.EdgeInsets.symmetric(
+                  horizontal: 3,
+                  vertical: 1,
+                ),
+                child: pw.Text(value, style: style),
+              ),
+          ],
+        ),
+    ],
+  );
+}
+
 /// A null result allows legacy bills and generated previews to use their live rows.
 pw.Widget? cwFrozenMeterSection(
   Map<String, dynamic> singular,

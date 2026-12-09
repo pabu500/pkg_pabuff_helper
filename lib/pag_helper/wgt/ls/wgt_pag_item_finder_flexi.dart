@@ -1121,22 +1121,16 @@ class _WgtPagItemFinderFlexiState extends State<WgtPagItemFinderFlexi> {
     _dropDownUnderline =
         Container(height: 1, color: Theme.of(context).hintColor.withAlpha(75));
 
-    double width = widget.width ?? MediaQuery.of(context).size.width;
-    width = width + widget.widthOffset;
-
     blockDecoration = BoxDecoration(
       border: Border.all(
           color: Theme.of(context).hintColor.withAlpha(75), width: 1),
       borderRadius: BorderRadius.circular(5),
     );
 
+    final width =
+        (widget.width ?? MediaQuery.sizeOf(context).width) + widget.widthOffset;
     _isCompactMode = widget.isCompactMode || width < 800;
-
-    if (!_isCompactMode) {
-      width = width - 20;
-    }
-
-    return completedWidget(width);
+    return completedWidget(_isCompactMode ? width : width - 20);
   }
 
   Widget completedWidget(double width) {
@@ -1184,10 +1178,9 @@ class _WgtPagItemFinderFlexiState extends State<WgtPagItemFinderFlexi> {
               color: Theme.of(context).hintColor /*.withOpacity(0.3)*/,
               width: 1),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          crossAxisAlignment: CrossAxisAlignment.end,
+        child: Wrap(
+          alignment: WrapAlignment.spaceAround,
+          crossAxisAlignment: WrapCrossAlignment.end,
           children: [
             if (_filterCount > 0) getOptions(),
             getFilterCore(),
@@ -1290,7 +1283,7 @@ class _WgtPagItemFinderFlexiState extends State<WgtPagItemFinderFlexi> {
             children: [
               getOptions(),
               horizontalSpaceTiny,
-              getFilterCore(),
+              Flexible(child: getFilterCore()),
               horizontalSpaceTiny,
               getSearchButton(),
             ],
@@ -1384,8 +1377,7 @@ class _WgtPagItemFinderFlexiState extends State<WgtPagItemFinderFlexi> {
         singleIdFilter: singleIdFilterKey, inputWidth: inputWidth);
 
     if (list.isEmpty) {
-      if (_isCompactMode) return const SizedBox.shrink();
-      return SizedBox(width: widget.width ?? 308);
+      return const SizedBox.shrink();
     }
 
     return Container(
@@ -1402,7 +1394,7 @@ class _WgtPagItemFinderFlexiState extends State<WgtPagItemFinderFlexi> {
   Widget getItemSpecFilterGroup() {
     List<Widget> list = getItemSpecGroupList();
     if (list.isEmpty) {
-      return Container();
+      return const SizedBox.shrink();
     }
     return Container(
       decoration: blockDecoration,
@@ -1418,7 +1410,7 @@ class _WgtPagItemFinderFlexiState extends State<WgtPagItemFinderFlexi> {
   Widget getItemStatusFilterGroup() {
     List<Widget> list = getItemStatusGroupList();
     if (list.isEmpty) {
-      return Container();
+      return const SizedBox.shrink();
     }
     return Container(
       decoration: blockDecoration,
@@ -1434,7 +1426,7 @@ class _WgtPagItemFinderFlexiState extends State<WgtPagItemFinderFlexi> {
   Widget getItemLocationFilterGroup({double dropdownWidth = 250}) {
     List<Widget> list = getItemLocationGroupList(dropdownWidth: dropdownWidth);
     if (list.isEmpty) {
-      return Container();
+      return const SizedBox.shrink();
     }
     return Container(
       decoration: blockDecoration,
@@ -1452,7 +1444,7 @@ class _WgtPagItemFinderFlexiState extends State<WgtPagItemFinderFlexi> {
     if (widget.listContextType == PagListContextType.usage) {
       showTimeRangePicker = true;
     }
-    if (!showTimeRangePicker) return Container();
+    if (!showTimeRangePicker) return const SizedBox.shrink();
     return Container(
       decoration: blockDecoration,
       margin: const EdgeInsets.only(top: 8),
@@ -1531,7 +1523,7 @@ class _WgtPagItemFinderFlexiState extends State<WgtPagItemFinderFlexi> {
   Widget getItemJoinFilterGroup() {
     List<Widget> list = getItemFilterGroupList();
     if (list.isEmpty) {
-      return Container();
+      return const SizedBox.shrink();
     }
 
     // bool isReadOnly = false;
@@ -1584,7 +1576,7 @@ class _WgtPagItemFinderFlexiState extends State<WgtPagItemFinderFlexi> {
             child: SizedBox(
               height: 56,
               child: Row(
-                mainAxisSize: MainAxisSize.max,
+                mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.start,
                 children: [
                   if (_isFullPanel) getPin(listColController: colController),
@@ -1693,7 +1685,7 @@ class _WgtPagItemFinderFlexiState extends State<WgtPagItemFinderFlexi> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 55),
               child: Row(
-                mainAxisSize: MainAxisSize.max,
+                mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.start,
                 children: [
                   if (_isFullPanel) getPin(listColController: colController),
@@ -1783,7 +1775,7 @@ class _WgtPagItemFinderFlexiState extends State<WgtPagItemFinderFlexi> {
             child: SizedBox(
               height: 56,
               child: Row(
-                mainAxisSize: MainAxisSize.max,
+                mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.start,
                 children: [
                   if (_isFullPanel) getPin(listColController: colController),
@@ -1893,7 +1885,7 @@ class _WgtPagItemFinderFlexiState extends State<WgtPagItemFinderFlexi> {
           Padding(
             padding: const EdgeInsets.only(left: 5, right: 5, bottom: 3),
             child: Row(
-              mainAxisSize: MainAxisSize.max,
+              mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.start,
               children: [
                 if (_isFullPanel && !widget.isCompactMode)
@@ -1968,7 +1960,7 @@ class _WgtPagItemFinderFlexiState extends State<WgtPagItemFinderFlexi> {
     return Padding(
       padding: const EdgeInsets.only(left: 5, right: 5, bottom: 5),
       child: Row(
-        mainAxisSize: MainAxisSize.max,
+        mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.start,
         children: [
           WgtInputDropdown(
@@ -2058,7 +2050,7 @@ class _WgtPagItemFinderFlexiState extends State<WgtPagItemFinderFlexi> {
       child: SizedBox(
         height: 55,
         child: Row(
-          mainAxisSize: MainAxisSize.max,
+          mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.start,
           children: [
             if (isFull) getPin(listColController: colController),

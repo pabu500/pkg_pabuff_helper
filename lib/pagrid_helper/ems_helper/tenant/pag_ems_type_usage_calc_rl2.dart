@@ -8,6 +8,7 @@ class PagEmsTypeUsageCalcRl2 {
   final double? _billedAutoUsage;
   final double? _billedManualUsage;
   final double? _billedRate;
+  final double? _frozenManualCost;
   final double? _billedGst;
   final List<Map<String, dynamic>> _lineItemList;
   final String? _billBarFromMonth;
@@ -33,6 +34,7 @@ class PagEmsTypeUsageCalcRl2 {
     double? billedAutoUsage,
     double? billedManualUsage,
     double? billedRate,
+    double? frozenManualCost,
     required List<Map<String, dynamic>> lineItemList,
     String? billBarFromMonth,
     List<PagEmsTypeUsageCalcRl2> singularUsageCalcList = const [],
@@ -51,6 +53,7 @@ class PagEmsTypeUsageCalcRl2 {
         _billedAutoUsage = billedAutoUsage,
         _billedManualUsage = billedManualUsage,
         _billedRate = billedRate,
+        _frozenManualCost = frozenManualCost,
         _lineItemList = lineItemList,
         _billBarFromMonth = billBarFromMonth,
         _singularCalcList = List.of(singularUsageCalcList),
@@ -104,6 +107,7 @@ class PagEmsTypeUsageCalcRl2 {
       usage: totalUsage,
       usageFactored: totalUsage,
       rate: _billedRate,
+      cost: _frozenManualCost,
       costDecimals: _costDecimals,
     );
   }

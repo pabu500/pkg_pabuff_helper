@@ -186,18 +186,14 @@ class _WgtDateRangePicker2State extends State<WgtDateRangePicker2> {
   @override
   Widget build(BuildContext context) {
     if (widget.updateRangeByParent) {
-      DateTime selectedEndDate =
-          widget.endDateTime ??
-          (widget.history
-              ? getTargetLocalDatetimeNow(widget.timezone)
-              : getTargetLocalDatetimeNow(
-                  widget.timezone,
-                ).add(const Duration(hours: 48)));
-      DateTime selectedStartDate =
-          widget.startDateTime ??
+      // Resolve both fallback dates from the same instant.
+      final now = getTargetLocalDatetimeNow(widget.timezone);
+      final selectedEndDate = widget.endDateTime ??
+          (widget.history ? now : now.add(const Duration(hours: 48)));
+      final selectedStartDate = widget.startDateTime ??
           (widget.history && _defaultEndDate != null
               ? _defaultEndDate!.subtract(const Duration(hours: 48))
-              : getTargetLocalDatetimeNow(widget.timezone));
+              : now);
       Duration duration = selectedEndDate.difference(selectedStartDate);
 
       if (duration.inSeconds > widget.maxDuration.inSeconds + 61) {
@@ -209,8 +205,7 @@ class _WgtDateRangePicker2State extends State<WgtDateRangePicker2> {
         _selectedEndDate = selectedEndDate;
         _rangeDatePickerValueWithDefaultValue = [
           _selectedStartDate,
-          // will assert error if start and end date are the same
-          _selectedEndDate?.add(const Duration(milliseconds: 300)),
+          _selectedEndDate,
         ];
         // if (kDebugMode) {
         //   print('defaultStartDate: $_defaultStartDate');
@@ -221,7 +216,8 @@ class _WgtDateRangePicker2State extends State<WgtDateRangePicker2> {
 
     String fromText = 'Select';
     String toText = 'Select';
-    if (_selectedEndDate != _selectedStartDate) {
+    if (_selectedEndDate != _selectedStartDate ||
+        (widget.startDateTime != null && widget.endDateTime != null)) {
       if (_selectedStartDate != null) {
         fromText = DateFormat(
           widget.showHHmm ? 'yyyy-MM-dd HH:mm' : 'yyyy-MM-dd',
@@ -272,6 +268,12 @@ class _WgtDateRangePicker2State extends State<WgtDateRangePicker2> {
     DateTime startDate = _defaultStartDate ?? DateTime.now();
     DateTime endDate = _defaultEndDate ?? DateTime.now();
 
+    final start = _rangeDatePickerValueWithDefaultValue[0];
+    final end = _rangeDatePickerValueWithDefaultValue[1];
+    final calendarValue = start == null || (end != null && end.isBefore(start))
+        ? <DateTime>[]
+        : [start, if (end != null) end];
+
     final config = CalendarDatePicker2Config(
       // controlsHeight: 45,
       calendarType: CalendarDatePicker2Type.range,
@@ -311,7 +313,7 @@ class _WgtDateRangePicker2State extends State<WgtDateRangePicker2> {
           height: 280,
           child: CalendarDatePicker2(
             config: config,
-            value: _rangeDatePickerValueWithDefaultValue,
+            value: calendarValue,
             onValueChanged: (dates) {
               if (widget.singleDate) {
                 dates = [dates[1], dates[1]];

@@ -13,20 +13,20 @@ import 'package:buff_helper/up_helper/enum/enum_acl.dart';
 import 'package:buff_helper/up_helper/enum/enum_item.dart';
 import 'package:buff_helper/up_helper/exceptions.dart';
 import 'package:buff_helper/up_helper/helper/acl_helper.dart';
-import 'package:buff_helper/util/date_time_util.dart';
-import 'package:buff_helper/util/string_util.dart';
 import 'package:buff_helper/xt_ui/wdgt/info/empty_result.dart';
 import 'package:buff_helper/xt_ui/wdgt/info/get_error_text_prompt.dart';
 import 'package:buff_helper/xt_ui/wdgt/input/wgt_text_field2.dart';
-import 'package:buff_helper/xt_ui/wdgt/wgt_popup_button.dart';
 import 'package:buff_helper/xt_ui/wdgt/xtInfoBox.dart';
-import 'package:buff_helper/xt_ui/wdgt/xtWait.dart';
 import 'package:buff_helper/xt_ui/xt_helpers.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
+
 import 'dart:developer' as dev;
 
+import '../../../comm/comm_billing2.dart';
 import '../../../comm/comm_tenant_usage.dart';
+import '../../wgt_comm_button.dart';
+import 'wgt_meter_reading_form.dart';
 
 class WgtCreatePagSingularBill2 extends StatefulWidget {
   const WgtCreatePagSingularBill2({
@@ -60,45 +60,27 @@ class WgtCreatePagSingularBill2 extends StatefulWidget {
 }
 
 class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
-  String _errorText = '';
-  String? _inputErrorText;
-  // final EdgeInsets sidePadding = const EdgeInsets.only(left: 0, right: 60);
-
-  // final List<Map<String, dynamic>> _tariffPackageList = [];
   final Map<String, dynamic> _tariffPackageE = {};
   final Map<String, dynamic> _tariffPackageW = {};
   final Map<String, dynamic> _tariffPackageB = {};
   final Map<String, dynamic> _tariffPackageN = {};
   final Map<String, dynamic> _tariffPackageG = {};
 
-  double? _manualUsageE;
-  double? _manualUsageW;
-  double? _manualUsageB;
-  double? _manualUsageN;
-  double? _manualUsageG;
-  // double? _manualRateE;
-  // double? _manualRateW;
-  // double? _manualRateB;
-  // double? _manualRateN;
-  // double? _manualRateG;
-  String? _manualUsageErrorTextE;
-  String? _manualUsageErrorTextW;
-  String? _manualUsageErrorTextB;
-  String? _manualUsageErrorTextN;
-  String? _manualUsageErrorTextG;
-  // String? _manualRateErrorTextE;
-  // String? _manualRateErrorTextW;
-  // String? _manualRateErrorTextB;
-  // String? _manualRateErrorTextN;
-  // String? _manualRateErrorTextG;
+  // A new request or change to lookup inputs invalidates old responses/fields.
+  int _manualLookupVersion = 0;
+  int _tariffSelectorVersion = 0;
+  bool _loadingManualMeters = false;
+  String? _manualMeterError;
+  List<Map<String, dynamic>> _manualIntervals = [];
+  final Map<String, String> _manualQuantities = {};
+  final Map<String, String> _legacyQuantities = {};
+  final Map<String, double> _legacyAutoUsageHints = {};
+  bool _loadingLegacyHints = false;
+  String? _legacyHintError;
 
-  bool _gettingAutoUsage = false;
-  String? _autoUsageHintE;
-  String? _autoUsageHintW;
-  String? _autoUsageHintB;
-  String? _autoUsageHintN;
-  String? _autoUsageHintG;
-  String _errorTextUsageHint = '';
+  bool get _usesMeterIntervals =>
+      widget.loggedInUser?.selectedScope.projectProfile?.name ==
+      manualMeterBillingProject;
 
   DateTime? _selectedFromDateTime;
   DateTime? _selectedToDateTime;
@@ -108,205 +90,215 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
   int _totalTarriffPackageCount = 0;
   String _errorTextTp = '';
 
-  bool _showEmptyResultTariffPackage = false;
-
   bool _useAutoUsage = true;
   bool _useAssignedTps = true;
 
   bool _durationOK = false;
-  UniqueKey? _timePickerKey;
   bool _customDateRangeSelected = false;
-  bool _isMTD = false;
   DateTime? _monthPicked;
 
   late bool _tariffPackageOK = _durationOK && _useAssignedTps;
   late bool _usageOK = _durationOK && _useAutoUsage;
   late bool _usageCostOK = _durationOK && _useAssignedTps && _useAutoUsage;
 
-  bool _isSearchingTariffPackage = false;
-
-  final Map<String, dynamic> singularBillinfo = {};
-
   bool _showTpSelector = true;
 
-  int get _manualUsageCount => [
-        _manualUsageE,
-        _manualUsageW,
-        _manualUsageB,
-        _manualUsageN,
-        _manualUsageG,
-      ].where((usage) => usage != null).length;
-
-  bool get _singleManualUsageIsValid {
-    if (_manualUsageCount != 1) {
-      return false;
-    }
-    if (_manualUsageE != null && _manualUsageErrorTextE != null) return false;
-    if (_manualUsageW != null && _manualUsageErrorTextW != null) return false;
-    if (_manualUsageB != null && _manualUsageErrorTextB != null) return false;
-    if (_manualUsageN != null && _manualUsageErrorTextN != null) return false;
-    if (_manualUsageG != null && _manualUsageErrorTextG != null) return false;
-    return true;
-  }
-
-  void _checkGen3ManualUsage() {
-    if (_useAutoUsage) {
-      return;
-    }
-    _checkUsageOK();
-    _checkSingularBillReady();
-  }
-
-  void _genAlignedFromTo(DateTime? from, DateTime? to) {
-    if (from == null || to == null) return;
-
-    _selectedFromDateTime = DateTime(from.year, from.month, from.day);
-    _selectedToDateTime = DateTime(to.year, to.month, to.day, 0, 0, 0).add(
-      const Duration(days: 1),
-    );
-  }
-
-  Future<dynamic> _getAutoUsage() async {
-    setState(() {
-      _gettingAutoUsage = true;
-    });
-
-    _genAlignedFromTo(widget.fromDateTime, widget.toDateTime);
-
-    try {
-      Map<String, dynamic> queryMap = {
-        'scope': widget.loggedInUser!.selectedScope.toScopeMap(),
-        'item_type': PagDeviceCat.meter.name,
-        'from_timestamp': _selectedFromDateTime.toString(),
-        'to_timestamp': _selectedToDateTime.toString(),
-        'item_id_type': ItemIdType.name.name,
-        'tenant_list': [widget.tenantInfo],
+  Map<String, Map<String, dynamic>> get _tariffPackages => {
+        'E': _tariffPackageE,
+        'W': _tariffPackageW,
+        'B': _tariffPackageB,
+        'N': _tariffPackageN,
+        'G': _tariffPackageG,
       };
 
-      // Duration duration =
-      //     _selectedToDateTime!.difference(_selectedFromDateTime!);
-      // queryMap['duration'] = duration;
+  Map<String, dynamic> _periodRequest() => {
+        'from_timestamp': _selectedFromDateTime.toString(),
+        'to_timestamp': _selectedToDateTime.toString(),
+        'use_assigned_tps': _useAssignedTps.toString(),
+        'use_auto_usage': _useAutoUsage.toString(),
+        if (!_useAssignedTps)
+          for (final entry in _tariffPackages.entries)
+            if (_useAutoUsage || !_usesMeterIntervals || entry.value.isNotEmpty)
+              'tariff_package_${entry.key.toLowerCase()}':
+                  _useAutoUsage || !_usesMeterIntervals
+                      ? Map<String, dynamic>.of(entry.value)
+                      : {'id': entry.value['id'].toString()},
+      };
 
-      var result = await queryPagTenantUsageSummary(
+  void _invalidateManualMeters() {
+    _manualLookupVersion++;
+    _loadingManualMeters = false;
+    _manualMeterError = null;
+    _manualIntervals = [];
+    _manualQuantities.clear();
+    _legacyQuantities.clear();
+    _legacyAutoUsageHints.clear();
+    _loadingLegacyHints = false;
+    _legacyHintError = null;
+  }
+
+  Future<void> _getManualMeters() async {
+    final user = widget.loggedInUser;
+    final tenantId = widget.tenantInfo['id']?.toString();
+    if (user == null ||
+        tenantId == null ||
+        tenantId.isEmpty ||
+        !_durationOK ||
+        !_tariffPackageOK ||
+        !_usesMeterIntervals ||
+        _useAutoUsage ||
+        _loadingManualMeters) {
+      return;
+    }
+    setState(() {
+      _invalidateManualMeters();
+      _loadingManualMeters = true;
+      _checkUsageOK();
+    });
+    _checkSingularBillReady();
+    final version = _manualLookupVersion;
+    try {
+      final intervals = await getManualMeterIntervals(
         widget.appConfig,
-        queryMap,
+        {
+          'scope': user.selectedScope.toScopeMap(),
+          'tenant_id': tenantId,
+          'singular_bill_info_list': [_periodRequest()],
+        },
         MdlPagSvcClaim(
-          username: widget.loggedInUser!.username,
-          userId: widget.loggedInUser!.id,
+          username: user.username,
+          userId: user.id,
+          roleId: user.selectedRole?.id,
+          target: getAclTargetStr(AclTarget.bill_p_entity),
+          scope: '',
+          operation: AclOperation.create.name,
+        ),
+        loginToken: user.loginToken,
+      );
+      if (!mounted || version != _manualLookupVersion) return;
+
+      final ids = <String>{};
+      for (final interval in intervals) {
+        final id = interval['interval_id'];
+        final meterId = interval['meter_id']?.toString() ?? '';
+        if (id is! String ||
+            id.trim().isEmpty ||
+            !ids.add(id) ||
+            meterId.trim().isEmpty) {
+          throw const FormatException(
+            'Invalid or duplicate tenant meter interval',
+          );
+        }
+      }
+      setState(() {
+        _manualIntervals = intervals;
+        _manualMeterError = intervals.isEmpty
+            ? 'No tenant meter intervals were found for the selected period and tariffs.'
+            : null;
+      });
+    } catch (error) {
+      if (!mounted || version != _manualLookupVersion) return;
+      setState(() {
+        _manualMeterError = getManualMeterBillingError(
+          error,
+          fallback: 'Unable to get tenant meters. Please try again.',
+        );
+      });
+    } finally {
+      if (mounted && version == _manualLookupVersion) {
+        setState(() {
+          _loadingManualMeters = false;
+          _checkUsageOK();
+        });
+        _checkSingularBillReady();
+      }
+    }
+  }
+
+  Future<void> _getLegacyAutoUsageHints() async {
+    final user = widget.loggedInUser!;
+    final version = _manualLookupVersion;
+    setState(() {
+      _loadingLegacyHints = true;
+      _legacyHintError = null;
+    });
+    try {
+      final result = await queryPagTenantUsageSummary(
+        widget.appConfig,
+        {
+          'scope': user.selectedScope.toScopeMap(),
+          'item_type': PagDeviceCat.meter.name,
+          'from_timestamp': _selectedFromDateTime.toString(),
+          'to_timestamp': _selectedToDateTime.toString(),
+          'item_id_type': ItemIdType.name.name,
+          'tenant_list': [widget.tenantInfo],
+        },
+        MdlPagSvcClaim(
+          username: user.username,
+          userId: user.id,
           scope: AclScope.global.name,
           target: getAclTargetStr(AclTarget.tenant_p_usage),
           operation: AclOperation.read.name,
         ),
       );
-      final tenantInfoList = result;
-      final usageSummary = tenantInfoList.first['tenant_usage_summary'];
-      final meterGroupUsageList = usageSummary['meter_group_usage_list'];
-
-      double? totalAutoUsageE;
-      double? totalAutoUsageW;
-      double? totalAutoUsageB;
-      double? totalAutoUsageN;
-      double? totalAutoUsageG;
-
-      for (var meterGroupUsageInfo in meterGroupUsageList) {
-        String meterTypeTag = meterGroupUsageInfo['meter_type'];
-
-        final meterGroupUsageSummary =
-            meterGroupUsageInfo['meter_group_usage_summary'];
-        if (meterGroupUsageSummary == null) {
-          continue;
-        }
-        final meterUsageList = meterGroupUsageSummary['meter_usage_list'];
-        if (meterUsageList == null) {
-          continue;
-        }
-
-        for (Map<String, dynamic> meterUsageInfo in meterUsageList) {
-          final meterUsageSummary = meterUsageInfo['meter_usage_summary'];
-          String usageStr = meterUsageSummary['usage'];
-          double? usage = double.tryParse(usageStr);
-          if (usage == null) {
-            dev.log('non-double usageStr $usageStr of $meterTypeTag');
-            continue;
-          }
-          String percentageStr = meterUsageSummary['percentage'];
-          double? percentage = double.tryParse(percentageStr);
-          if (percentage == null) {
-            dev.log('non-double percentageStr $percentageStr of $meterTypeTag');
-            continue;
-          }
-          switch (meterTypeTag) {
-            case 'E':
-              totalAutoUsageE ??= 0;
-              totalAutoUsageE += usage * percentage / 100;
-              break;
-            case 'W':
-              totalAutoUsageW ??= 0;
-              totalAutoUsageW += usage * percentage / 100;
-              break;
-            case 'B':
-              totalAutoUsageB ??= 0;
-              totalAutoUsageB += usage * percentage / 100;
-              break;
-            case 'N':
-              totalAutoUsageN ??= 0;
-              totalAutoUsageN += usage * percentage / 100;
-              break;
-            case 'G':
-              totalAutoUsageG ??= 0;
-              totalAutoUsageG += usage * percentage / 100;
-              break;
+      if (!mounted || version != _manualLookupVersion) return;
+      final totals = <String, double>{};
+      final summary = result.first['tenant_usage_summary'];
+      for (final group in summary['meter_group_usage_list']) {
+        final type = group['meter_type'] as String;
+        final groupSummary = group['meter_group_usage_summary'];
+        for (final meter in groupSummary?['meter_usage_list'] ?? const []) {
+          final summary = meter['meter_usage_summary'];
+          final usage = double.tryParse(summary['usage'].toString());
+          final share = double.tryParse(summary['percentage'].toString());
+          if (usage != null && share != null) {
+            totals[type] = (totals[type] ?? 0) + usage * share / 100;
           }
         }
       }
-
-      _autoUsageHintE =
-          totalAutoUsageE == null ? '-- ' : totalAutoUsageE.toStringAsFixed(3);
-
-      _autoUsageHintW =
-          totalAutoUsageW == null ? '-- ' : totalAutoUsageW.toStringAsFixed(3);
-
-      _autoUsageHintB =
-          totalAutoUsageB == null ? '-- ' : totalAutoUsageB.toStringAsFixed(3);
-
-      _autoUsageHintN =
-          totalAutoUsageN == null ? '-- ' : totalAutoUsageN.toStringAsFixed(3);
-
-      _autoUsageHintG =
-          totalAutoUsageG == null ? '-- ' : totalAutoUsageG.toStringAsFixed(3);
-
-      setState(() {});
-    } catch (err) {
-      // setState(() {
-      //   _errorText = 'Error generating bill';
-      // });
-      String errMsg = err.toString().toLowerCase();
-      if (errMsg.contains('meter type rate') ||
-          errMsg.contains('tariff supplied') ||
-          errMsg.contains('incomplete usage data')) {
-        _errorTextUsageHint = err.toString().replaceFirst('Exception: ', '');
-      } else {
-        _errorTextUsageHint = 'Error getting auto usage hint';
-      }
-
-      dev.log(err.toString());
-    } finally {
+      setState(() => _legacyAutoUsageHints.addAll(totals));
+    } catch (error) {
+      if (!mounted || version != _manualLookupVersion) return;
       setState(() {
-        _gettingAutoUsage = false;
+        _legacyHintError = getErrorText(
+          error,
+          defaultErrorText: 'Error getting auto usage hint',
+        );
       });
+    } finally {
+      if (mounted && version == _manualLookupVersion) {
+        setState(() => _loadingLegacyHints = false);
+      }
     }
   }
 
-  Future<dynamic> _checkTpInfo(String typeStr, String tpId) async {
+  double? _parseQuantity(String? text) {
+    final value = double.tryParse(text?.trim() ?? '');
+    return value != null && value.isFinite && value >= 0 ? value : null;
+  }
+
+  List<Map<String, dynamic>> get _manualMeterUsage => [
+        for (final interval in _manualIntervals)
+          {
+            'interval_id': interval['interval_id'],
+            'quantity':
+                _parseQuantity(_manualQuantities[interval['interval_id']]),
+          },
+      ];
+
+  Future<void> _checkTpInfo(String typeStr, String tpId) async {
     if (_selectedFromDateTime == null || _selectedToDateTime == null) {
       dev.log('Please select date range');
       return;
     }
 
+    final selectorVersion = _tariffSelectorVersion;
+    final tariff = _tariffPackages[typeStr]!;
+    bool isCurrent() =>
+        mounted &&
+        selectorVersion == _tariffSelectorVersion &&
+        tariff['id'].toString() == tpId;
     _errorTextTp = '';
-    // if (_queryTariffPackageComplete) {
-    //   return;
-    // }
     Map<String, dynamic> queryMap = {
       'scope': widget.loggedInUser!.selectedScope.toScopeMap(),
       'tariff_package_id': tpId,
@@ -328,241 +320,94 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
           operation: '',
         ),
       );
+      if (!isCurrent()) return;
       final tpRateList = tpInfo['tariff_package_tariff_rate_list'];
       if (tpRateList == null || tpRateList.isEmpty) {
         throw ItemNotFoundException(
-            'no tariff package rate found for the selected date range');
+          'no tariff package rate found for the selected date range',
+        );
       }
       if (tpRateList.length > 1) {
         dev.log(
-            'more than 1 tariff package rate found for the selected date range');
+          'more than 1 tariff package rate found for the selected date range',
+        );
         throw Exception(
-            'more than 1 tariff package rate found for the selected date range');
+          'more than 1 tariff package rate found for the selected date range',
+        );
       }
-      final tpRateInfo = tpRateList.first;
-      // Map<String, dynamic> tpRate = tpInfo;
-      if (typeStr == 'E') {
-        // _tariffPackageRateE.clear();
-        _tariffPackageE['rate_info'] = tpRateInfo;
-      } else if (typeStr == 'W') {
-        // _tariffPackageW.clear();
-        // _tariffPackageW.addAll(tpRate);
-        _tariffPackageW['rate_info'] = tpRateInfo;
-      } else if (typeStr == 'B') {
-        // _tariffPackageB.clear();
-        // _tariffPackageB.addAll(tpRate);
-        _tariffPackageB['rate_info'] = tpRateInfo;
-      } else if (typeStr == 'N') {
-        // _tariffPackageN.clear();
-        // _tariffPackageN.addAll(tpRate);
-        _tariffPackageN['rate_info'] = tpRateInfo;
-      } else if (typeStr == 'G') {
-        // _tariffPackageN.clear();
-        // _tariffPackageN.addAll(tpRate);
-        _tariffPackageG['rate_info'] = tpRateInfo;
-      }
+      tariff['rate_info'] = tpRateList.first;
     } catch (err) {
+      if (!isCurrent()) return;
       if (err is ItemNotFoundException) {
-        String errMsg =
+        const message =
             'no tariff package rate found for the selected date range';
-        _errorTextTp = errMsg;
-        if (typeStr == 'E') {
-          // _tariffPackageE.clear();
-          _tariffPackageE['error'] = errMsg;
-        } else if (typeStr == 'W') {
-          // _tariffPackageW.clear();
-          _tariffPackageW['error'] = errMsg;
-        } else if (typeStr == 'B') {
-          // _tariffPackageB.clear();
-          _tariffPackageB['error'] = errMsg;
-        } else if (typeStr == 'N') {
-          // _tariffPackageN.clear();
-          _tariffPackageN['error'] = errMsg;
-        } else if (typeStr == 'G') {
-          // _tariffPackageN.clear();
-          _tariffPackageG['error'] = errMsg;
-        }
+        _errorTextTp = message;
+        tariff['error'] = message;
       } else {
         dev.log(err.toString());
-        _errorTextTp = getErrorText(err,
-            defaultErrorText: 'error checking tariff package rate info');
+        _errorTextTp = getErrorText(
+          err,
+          defaultErrorText: 'error checking tariff package rate info',
+        );
       }
-    } finally {
-      // setState(() {
-      //   _queryTariffPackageComplete = true;
-      // });
     }
   }
 
   void _resetTariffPackage() {
-    setState(() {
-      _queryTariffPackageComplete = false;
-      // _tariffPackageList.clear();
-      _totalTarriffPackageCount = 0;
-      _showEmptyResultTariffPackage = false;
-      _tariffPackageE.clear();
-      _tariffPackageW.clear();
-      _tariffPackageB.clear();
-      _tariffPackageN.clear();
-      _tariffPackageG.clear();
-      _errorText = '';
-      _errorTextTp = '';
-      // _billResult.clear();
-      _errorTextUsageHint = '';
-      _tariffPackageOK = _durationOK && _useAssignedTps;
-    });
-  }
-
-  void _resetManualUsage() {
-    setState(() {
-      _manualUsageE = null;
-      _manualUsageW = null;
-      _manualUsageB = null;
-      _manualUsageN = null;
-      _manualUsageG = null;
-      // _manualRateE = null;
-      // _manualRateW = null;
-      // _manualRateB = null;
-      // _manualRateN = null;
-      // _manualRateG = null;
-      _manualUsageErrorTextE = null;
-      _manualUsageErrorTextW = null;
-      _manualUsageErrorTextB = null;
-      _manualUsageErrorTextN = null;
-      _manualUsageErrorTextG = null;
-      _usageOK = _durationOK && _useAutoUsage;
-    });
-  }
-
-  void _updateTpRows() {
-    if (_useAssignedTps) {
-      //disable tp rows
-      _tariffPackageE.clear();
-      _tariffPackageW.clear();
-      _tariffPackageB.clear();
-      _tariffPackageN.clear();
-      _tariffPackageG.clear();
-      _tariffPackageOK = false;
+    _tariffSelectorVersion++;
+    _queryTariffPackageComplete = false;
+    _totalTarriffPackageCount = 0;
+    for (final tariff in _tariffPackages.values) {
+      tariff.clear();
     }
+    _errorTextTp = '';
+    _tariffPackageOK = _durationOK && _useAssignedTps;
+  }
+
+  bool get _legacyUsageIsValid {
+    final entries = _legacyQuantities.values.where(
+      (text) => text.trim().isNotEmpty,
+    );
+    if (entries.length != 1) return false;
+    final quantity = _parseQuantity(entries.single);
+    return quantity != null && quantity <= 10000000;
   }
 
   void _checkUsageOK() {
-    if (_useAutoUsage) {
-      _usageOK = true;
-      _checkUsageCostOK();
+    if (!_useAutoUsage && !_usesMeterIntervals) {
+      _usageOK = _durationOK && _legacyUsageIsValid;
+      _usageCostOK = _usageOK && _tariffPackageOK;
       return;
     }
-
-    _usageOK = _singleManualUsageIsValid;
-    _checkUsageCostOK();
-  }
-
-  void _checkUsageCostOK() {
-    bool ok = false;
-    if (_useAssignedTps) {
-      if (_useAutoUsage) {
-        ok = true;
-      } else {
-        ok = _singleManualUsageIsValid;
-      }
-    } else {
-      if (_useAutoUsage) {
-        bool ok2 = true;
-        if (double.tryParse(_autoUsageHintE ?? '') == null &&
-            double.tryParse(_autoUsageHintW ?? '') == null &&
-            double.tryParse(_autoUsageHintB ?? '') == null &&
-            double.tryParse(_autoUsageHintN ?? '') == null &&
-            double.tryParse(_autoUsageHintG ?? '') == null) {
-          ok2 = false;
-        } else {
-          if (_autoUsageHintE != null && _tariffPackageE.isEmpty) {
-            ok2 = false;
-          }
-          if (_autoUsageHintW != null && _tariffPackageW.isEmpty) {
-            ok2 = false;
-          }
-          if (_autoUsageHintB != null && _tariffPackageB.isEmpty) {
-            ok2 = false;
-          }
-          if (_autoUsageHintN != null && _tariffPackageN.isEmpty) {
-            ok2 = false;
-          }
-          if (_autoUsageHintG != null && _tariffPackageG.isEmpty) {
-            ok2 = false;
-          }
-          ok = ok2;
-        }
-      } else {
-        // if ((_tariffPackageE.isNotEmpty && _manualUsageE != null) ||
-        //     (_tariffPackageW.isNotEmpty && _manualUsageW != null) ||
-        //     (_tariffPackageB.isNotEmpty && _manualUsageB != null) ||
-        //     (_tariffPackageN.isNotEmpty && _manualUsageN != null) ||
-        //     (_tariffPackageG.isNotEmpty && _manualUsageG != null)) {
-        //   ok = true;
-        // }
-
-        ok = _singleManualUsageIsValid;
-      }
-    }
-
-    _usageCostOK = ok;
-  }
-
-  void _resetDuration({bool resetDateRange = false}) {
-    setState(() {
-      if (resetDateRange) {
-        _selectedToDateTime = null;
-        _selectedFromDateTime = null;
-        _timePickerKey = UniqueKey();
-        _customDateRangeSelected = false;
-        _monthPicked = null;
-        _isMTD = false;
-      }
-    });
-  }
-
-  void _resetAll() {
-    _resetDuration(resetDateRange: true);
-    _resetTariffPackage();
-    _resetManualUsage();
+    _usageOK = _durationOK &&
+        (_useAutoUsage ||
+            (!_loadingManualMeters &&
+                _manualIntervals.isNotEmpty &&
+                _manualIntervals.every(
+                  (interval) =>
+                      _parseQuantity(
+                        _manualQuantities[interval['interval_id']],
+                      ) !=
+                      null,
+                )));
+    _usageCostOK = _usageOK && _tariffPackageOK;
   }
 
   void _checkSingularBillReady() {
-    bool isReady = _durationOK && _tariffPackageOK && _usageOK;
-    if (isReady) {
-      singularBillinfo['from_timestamp'] = _selectedFromDateTime.toString();
-      singularBillinfo['to_timestamp'] = _selectedToDateTime.toString();
-      singularBillinfo['use_assigned_tps'] = _useAssignedTps.toString();
-      singularBillinfo['use_auto_usage'] = _useAutoUsage.toString();
-
-      if (_useAssignedTps) {
-      } else {
-        singularBillinfo['tariff_package_e'] = _tariffPackageE;
-        singularBillinfo['tariff_package_w'] = _tariffPackageW;
-        singularBillinfo['tariff_package_b'] = _tariffPackageB;
-        singularBillinfo['tariff_package_n'] = _tariffPackageN;
-        singularBillinfo['tariff_package_g'] = _tariffPackageG;
-      }
-
-      if (_useAutoUsage) {
-      } else {
-        singularBillinfo['manual_usage_e'] = _manualUsageE;
-        singularBillinfo['manual_usage_w'] = _manualUsageW;
-        singularBillinfo['manual_usage_b'] = _manualUsageB;
-        singularBillinfo['manual_usage_n'] = _manualUsageN;
-        singularBillinfo['manual_usage_g'] = _manualUsageG;
-        // singularBillinfo['manual_rate_e'] = _manualRateE;
-        // singularBillinfo['manual_rate_w'] = _manualRateW;
-        // singularBillinfo['manual_rate_b'] = _manualRateB;
-        // singularBillinfo['manual_rate_n'] = _manualRateN;
-        // singularBillinfo['manual_rate_g'] = _manualRateG;
-      }
-    }
-
-    if (widget.onChanged != null) {
-      singularBillinfo['is_ready'] = isReady;
-      widget.onChanged!(widget.singularBillKey, singularBillinfo);
-    }
+    final isReady = _durationOK && _tariffPackageOK && _usageOK;
+    widget.onChanged?.call(widget.singularBillKey, {
+      if (_durationOK) ..._periodRequest(),
+      'is_ready': isReady,
+      if (isReady && !_useAutoUsage)
+        if (_usesMeterIntervals)
+          'manual_meter_usage': _manualMeterUsage
+        else
+          for (final entry in _legacyQuantities.entries)
+            if (entry.value.trim().isNotEmpty)
+              'manual_usage_${entry.key.toLowerCase()}': _parseQuantity(
+                entry.value,
+              ),
+    });
   }
 
   @override
@@ -575,10 +420,7 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: widget.sidePadding,
-      child: getSingluarBill(),
-    );
+    return Padding(padding: widget.sidePadding, child: getSingluarBill());
   }
 
   Widget getSingluarBill() {
@@ -609,11 +451,16 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
     );
   }
 
+  // Billing uses an exclusive midnight boundary. Both controls show calendar days.
+  DateTime? get _lastBillableDay {
+    final end = _selectedToDateTime;
+    return end == null ? null : DateUtils.addDaysToDate(end, -1);
+  }
+
   Widget getTimeRangePicker() {
     return WgtPagDateRangePickerMonthly(
-      // key: _timePickerKey,
       iniStartDateTime: _selectedFromDateTime,
-      iniEndDateTime: _selectedToDateTime,
+      iniEndDateTime: _lastBillableDay,
       maxDurationDays: 550,
       maxSelectionDurationDays: 31,
       customRangeSelected: _customDateRangeSelected,
@@ -621,57 +468,59 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
       populateDefaultRange: false,
       onRangeSet: (startDate, endDate) async {
         if (startDate == null || endDate == null) return;
-        _resetDuration(resetDateRange: true);
 
-        endDate = DateTime(endDate.year, endDate.month, endDate.day, 0, 0, 0, 0)
-            .add(const Duration(days: 1));
+        endDate = DateTime(
+          endDate.year,
+          endDate.month,
+          endDate.day,
+          0,
+          0,
+          0,
+          0,
+        ).add(const Duration(days: 1));
         dev.log(
-            'selected date range: ${startDate.toString()} to ${endDate.toString()}');
+          'selected date range: ${startDate.toString()} to ${endDate.toString()}',
+        );
 
         // align to mid night
         startDate = DateTime(
-            startDate.year, startDate.month, startDate.day, 0, 0, 0, 0);
+          startDate.year,
+          startDate.month,
+          startDate.day,
+          0,
+          0,
+          0,
+          0,
+        );
         setState(() {
           _selectedFromDateTime = startDate;
           _selectedToDateTime = endDate;
 
           _customDateRangeSelected = true;
-          _isMTD = false;
           _monthPicked = null;
 
           _durationOK = true;
 
-          _checkUsageCostOK();
-
           _resetTariffPackage();
-          _resetManualUsage();
+          _invalidateManualMeters();
+          _checkUsageOK();
           _checkSingularBillReady();
         });
       },
       onMonthPicked: (selected) {
-        _resetDuration(resetDateRange: true);
         setState(() {
-          // _timePickerKey = UniqueKey();
           _monthPicked = selected;
           _selectedFromDateTime = DateTime(selected.year, selected.month, 1);
           final month = selected.month < 12 ? selected.month + 1 : 1;
           final year = selected.month < 12 ? selected.year : selected.year + 1;
           _selectedToDateTime = DateTime(year, month, 1);
-          // _customRange = false;
-          DateTime localNow = getTargetLocalDatetimeNow(
-              widget.loggedInUser!.selectedScope.getProjectTimezone());
-          _isMTD = false;
-          if (localNow.year == selected.year &&
-              localNow.month == selected.month) {
-            _isMTD = true;
-          }
+          _customDateRangeSelected = false;
 
           _durationOK = true;
 
-          _checkUsageCostOK();
-
           _resetTariffPackage();
-          _resetManualUsage();
+          _invalidateManualMeters();
+          _checkUsageOK();
           _checkSingularBillReady();
         });
       },
@@ -679,11 +528,19 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
   }
 
   Widget getDurationBox() {
-    if (_selectedFromDateTime == null || _selectedToDateTime == null) {
-      return Container();
-    }
-    String fromDateTimeStr = _selectedFromDateTime.toString().substring(0, 10);
-    String toDateTimeStr = _selectedToDateTime.toString().substring(0, 10);
+    final from = _selectedFromDateTime;
+    final lastDay = _lastBillableDay;
+    if (from == null || lastDay == null) return const SizedBox.shrink();
+
+    // Count calendar days and display the last included day of the billing period.
+    final firstDay = DateTime.utc(from.year, from.month, from.day);
+    final lastUtcDay = DateTime.utc(lastDay.year, lastDay.month, lastDay.day);
+    final days = lastUtcDay.difference(firstDay).inDays + 1;
+    final fullDate = DateFormat('d MMM yyyy');
+    final startFormat = firstDay.year == lastDay.year ? DateFormat('d MMM') : fullDate;
+    final range = days == 1
+        ? fullDate.format(firstDay)
+        : '${startFormat.format(firstDay)}–${fullDate.format(lastDay)}';
     return Container(
       decoration: BoxDecoration(
         border: Border.all(
@@ -700,100 +557,115 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
         children: [
           getTypeTag('Duration'),
           horizontalSpaceSmall,
-          Text('From: $fromDateTimeStr To: $toDateTimeStr'),
+          Text('$range ($days ${days == 1 ? 'day' : 'days'})'),
         ],
       ),
     );
   }
 
+  void _selectManualTariff(String type, Map<String, dynamic>? selection) {
+    final tariff = _tariffPackages[type]!;
+    if (tariff['id']?.toString() == selection?['id']?.toString()) return;
+    setState(() {
+      tariff.clear();
+      if (selection != null) tariff.addAll(selection);
+      _invalidateManualMeters();
+      _tariffPackageOK = _tariffPackages.values.any(
+        (entry) => entry.isNotEmpty,
+      );
+      _checkUsageOK();
+    });
+    _checkSingularBillReady();
+  }
+
   Widget getTpLsBox() {
-    if (_useAssignedTps || !_useAutoUsage) {
+    if (_useAssignedTps ||
+        (!_useAutoUsage && (!_durationOK || !_usesMeterIntervals))) {
       return Container();
     }
-    List<String> meterTypeTagList = widget
-        .loggedInUser!.selectedScope.projectProfile!
-        .getPortalMeterTypeTagList();
-    // remove 'SE1' from the list
-    meterTypeTagList.remove('SE1');
+    final selectorVersion = _tariffSelectorVersion;
+    final meterTypeTagList = widget.loggedInUser!.selectedScope.projectProfile!
+        .getPortalMeterTypeTagList()
+        .where(_tariffPackages.containsKey);
 
     List<Widget> tpLsWidgets = [];
     for (var meterTypeTag in meterTypeTagList) {
-      tpLsWidgets.add(Row(
-        children: [
-          SizedBox(width: 45, child: getTypeTag(meterTypeTag)),
-          horizontalSpaceTiny,
-          WgtListSearchItemFlexi(
-            appConfig: widget.appConfig,
-            widthOffset: -135,
-            // initialFilterMap: {
-            //   'meter_type': meterTypeTag,
-            // },
-            initialFilterGroupType: PagFilterGroupType.spec,
-            pagAppContext: widget.appContext,
-            // itemKind: PagItemKind.tariffPackage,
-            itemKind: PagItemKind.tariff,
-            listContextType: PagListContextType.info,
-            isSingleItemMode: true,
-            showList: false,
-            prefKey: '${widget.appContext.route}_tp',
-            hint: 'Select Tariff Package',
-            onResult: (Map<String, dynamic> itemFindResult) async {
-              Map<String, dynamic> result = itemFindResult;
-              if (result.isEmpty) {
-                setState(() {
-                  _isSearchingTariffPackage = false;
-                });
-              } else {
-                // _tariffPackageList.clear();
-                List<Map<String, dynamic>> itemList = result['item_list'];
-                // for (var item in itemList) {
-                //   _tariffPackageList.add(item);
-                // }
-                if (itemList.length == 1) {
-                  String type = itemList.first['meter_type'];
-                  if (type == 'E') {
-                    _tariffPackageE.clear();
-                    _tariffPackageE.addAll(itemList.first);
-                    await _checkTpInfo(type, _tariffPackageE['id']);
-                  } else if (type == 'W') {
-                    _tariffPackageW.clear();
-                    _tariffPackageW.addAll(itemList.first);
-                    await _checkTpInfo(type, _tariffPackageW['id']);
-                  } else if (type == 'B') {
-                    _tariffPackageB.clear();
-                    _tariffPackageB.addAll(itemList.first);
-                    await _checkTpInfo(type, _tariffPackageB['id']);
-                  } else if (type == 'N') {
-                    _tariffPackageN.clear();
-                    _tariffPackageN.addAll(itemList.first);
-                    await _checkTpInfo(type, _tariffPackageN['id']);
-                  } else if (type == 'G') {
-                    _tariffPackageG.clear();
-                    _tariffPackageG.addAll(itemList.first);
-                    await _checkTpInfo(type, _tariffPackageG['id']);
-                  }
-                }
-
-                setState(() {
-                  _totalTarriffPackageCount = itemList.length;
-                  // _itemSelectQuery = result['id_select_query'];
-                  // _queryMap = result['query_map'];
-
-                  _showEmptyResultTariffPackage = false;
-                  if (_totalTarriffPackageCount == 0) {
-                    _showEmptyResultTariffPackage = true;
-                  }
-                  _isSearchingTariffPackage = false;
-                  _queryTariffPackageComplete = true;
-
-                  _tariffPackageOK = true;
-                  _checkSingularBillReady();
-                });
-              }
-            },
-          ),
-        ],
-      ));
+      tpLsWidgets.add(
+        Row(
+          children: [
+            SizedBox(width: 45, child: getTypeTag(meterTypeTag)),
+            horizontalSpaceTiny,
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) => WgtListSearchItemFlexi(
+                  key: ValueKey((selectorVersion, meterTypeTag)),
+                  appConfig: widget.appConfig,
+                  width: constraints.maxWidth,
+                  initialFilterMap:
+                      _useAutoUsage ? const {} : {'meter_type': meterTypeTag},
+                  initialFilterGroupType: PagFilterGroupType.spec,
+                  pagAppContext: widget.appContext,
+                  // itemKind: PagItemKind.tariffPackage,
+                  itemKind: PagItemKind.tariff,
+                  listContextType: PagListContextType.info,
+                  isSingleItemMode: true,
+                  showList: false,
+                  prefKey: '${widget.appContext.route}_tp',
+                  hint: 'Select Tariff Package',
+                  onSearching: () {
+                    if (mounted &&
+                        !_useAutoUsage &&
+                        selectorVersion == _tariffSelectorVersion) {
+                      _selectManualTariff(meterTypeTag, null);
+                    }
+                  },
+                  onResult: (Map<String, dynamic> itemFindResult) async {
+                    if (!mounted || selectorVersion != _tariffSelectorVersion) {
+                      return;
+                    }
+                    final itemList = itemFindResult['item_list'];
+                    if (!_useAutoUsage) {
+                      final selection = itemList is List &&
+                              itemList.length == 1 &&
+                              itemList.first['meter_type'] == meterTypeTag &&
+                              itemList.first['id'] != null
+                          ? itemList.first
+                          : null;
+                      _selectManualTariff(
+                        meterTypeTag,
+                        selection == null
+                            ? null
+                            : Map<String, dynamic>.from(selection),
+                      );
+                      return;
+                    }
+                    if (itemList is! List) return;
+                    if (itemList.length == 1) {
+                      final String type = itemList.first['meter_type'];
+                      final tariff = _tariffPackages[type];
+                      if (tariff != null) {
+                        tariff.clear();
+                        tariff.addAll(Map<String, dynamic>.from(itemList.first));
+                        await _checkTpInfo(type, tariff['id'].toString());
+                      }
+                    }
+                    if (!mounted || selectorVersion != _tariffSelectorVersion) {
+                      return;
+                    }
+                    setState(() {
+                      _totalTarriffPackageCount = itemList.length;
+                      _queryTariffPackageComplete = true;
+                      _tariffPackageOK = true;
+                      _checkUsageOK();
+                    });
+                    _checkSingularBillReady();
+                  },
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
       // tpLsWidgets.add(verticalSpaceSmall);
     }
     return Column(
@@ -820,18 +692,13 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
           ],
         ),
         verticalSpaceSmall,
-        if (_showTpSelector)
-          Column(
-            children: [
-              ...tpLsWidgets,
-            ],
-          ),
+        if (_showTpSelector) Column(children: [...tpLsWidgets]),
       ],
     );
   }
 
   Widget getTpInfoBox() {
-    if (!_durationOK) {
+    if (!_durationOK || (!_useAutoUsage && _usesMeterIntervals)) {
       return Container();
     }
     if (_errorTextTp.isNotEmpty) {
@@ -1063,7 +930,6 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        getAutoUageHintButton(),
         //checkbox
         Row(
           children: [
@@ -1072,8 +938,11 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
               onChanged: (value) {
                 setState(() {
                   _useAssignedTps = value!;
-                  _updateTpRows();
-                  _tariffPackageOK = true;
+                  _resetTariffPackage();
+                  if (_usesMeterIntervals) _invalidateManualMeters();
+                  if (_useAutoUsage || !_usesMeterIntervals)
+                    _tariffPackageOK = true;
+                  _checkUsageOK();
                   _checkSingularBillReady();
                 });
               },
@@ -1085,7 +954,17 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
               onChanged: (value) {
                 setState(() {
                   _useAutoUsage = value!;
-                  _resetManualUsage();
+                  _tariffSelectorVersion++;
+                  _invalidateManualMeters();
+                  if (_usesMeterIntervals) {
+                    _tariffPackageOK = _useAssignedTps ||
+                        (_useAutoUsage
+                            ? _tariffPackageOK
+                            : _tariffPackages.values.any(
+                                (entry) => entry.isNotEmpty,
+                              ));
+                  }
+                  _checkUsageOK();
                   _checkSingularBillReady();
                 });
               },
@@ -1098,431 +977,194 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
   }
 
   Widget getManualUsageBox() {
-    if (_useAutoUsage) {
-      return Container();
+    if (_useAutoUsage || !_durationOK) return const SizedBox.shrink();
+    if (!_usesMeterIntervals) return _getLegacyManualUsageBox();
+    // Keep a shared meter's interval editable once, even when it serves several groups.
+    final groups = <String, Map<String, List<Map<String, dynamic>>>>{};
+    for (final interval in _manualIntervals) {
+      final memberships = interval['meter_groups'] as List? ?? const [];
+      final groupKey = memberships.map((g) => g['id']).join(',');
+      final meters = groups.putIfAbsent(groupKey, () => {});
+      (meters[interval['meter_id'].toString()] ??= []).add(interval);
     }
-    if (!_durationOK) {
-      return Container();
-    }
-    return Container(
-      // width: 350,
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        border: Border.all(
-          color: Theme.of(context).hintColor.withAlpha(55),
-          width: 1,
-        ),
-        borderRadius: BorderRadius.circular(5),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: meterReadingFormWidth),
+      child: Column(
         children: [
-          Column(
-            children: [
-              Text('* Please put value AFTER usage factor applied',
-                  style: TextStyle(color: Theme.of(context).hintColor)),
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  _manualUsageCount > 1
-                      ? 'Manual usage must contain only one meter type'
-                      : 'Enter manual usage for one meter type only',
-                  style: TextStyle(
-                    color: _manualUsageCount > 1
-                        ? Theme.of(context).colorScheme.error
-                        : Theme.of(context).hintColor,
-                  ),
-                ),
-              ),
-              verticalSpaceSmall,
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  getUsageHint(_autoUsageHintE ?? ''),
-                  getTypeTag('E'),
-                  horizontalSpaceSmall,
-                  SizedBox(
-                    width: 185,
-                    child: WgtTextField(
-                      appConfig: widget.appConfig,
-                      initialValue:
-                          _manualUsageE == null ? '' : _manualUsageE.toString(),
-                      labelText: 'Manual E Usage (kWh)',
-                      hintText: 'Enter E usage (kWh)',
-                      validateOnChange: false,
-                      onChanged: (value) {
-                        setState(() {
-                          _manualUsageE = double.tryParse(value);
-                          // _checkUsageOK();
-                          // _checkSingularBillReady();
-                        });
-                        _checkGen3ManualUsage();
-                      },
-                      onEditingComplete: () {
-                        _checkUsageOK();
-                        _checkSingularBillReady();
-                      },
-                      onClear: () {
-                        setState(() {
-                          _manualUsageE = null;
-                          _manualUsageErrorTextE = null;
-                        });
-                        _checkGen3ManualUsage();
-                      },
-                      validator: usageValidator,
-                      onValidate: (result) {
-                        setState(() {
-                          _inputErrorText = result;
-                          _manualUsageErrorTextE = result;
-                        });
-
-                        _checkUsageOK();
-                        _checkSingularBillReady();
-
-                        if (result == null) {
-                          return;
-                        }
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  getUsageHint(_autoUsageHintW),
-                  getTypeTag('W'),
-                  horizontalSpaceSmall,
-                  SizedBox(
-                    width: 185,
-                    child: WgtTextField(
-                      appConfig: widget.appConfig,
-                      labelText: 'Manual W Usage (Cu M)',
-                      hintText: 'Enter W usage (Cu M)',
-                      validateOnChange: false,
-                      onChanged: (value) {
-                        setState(() {
-                          _manualUsageW = double.tryParse(value);
-                          // _checkUsageOK();
-                        });
-                        _checkGen3ManualUsage();
-                      },
-                      onEditingComplete: () {
-                        _checkUsageOK();
-                        _checkSingularBillReady();
-                      },
-                      onClear: () {
-                        setState(() {
-                          _manualUsageW = null;
-                          _manualUsageErrorTextW = null;
-                        });
-                        _checkGen3ManualUsage();
-                      },
-                      validator: usageValidator,
-                      onValidate: (result) {
-                        setState(() {
-                          _inputErrorText = result;
-                          _manualUsageErrorTextW = result;
-                        });
-
-                        _checkUsageOK();
-                        _checkSingularBillReady();
-
-                        if (result == null) {
-                          return;
-                        }
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  getUsageHint(_autoUsageHintB),
-                  getTypeTag('B'),
-                  horizontalSpaceSmall,
-                  SizedBox(
-                    width: 185,
-                    child: WgtTextField(
-                      appConfig: widget.appConfig,
-                      initialValue:
-                          _manualUsageB == null ? '' : _manualUsageB.toString(),
-                      labelText: 'Manual B Usage (kWh)',
-                      hintText: 'Enter B usage (kWh)',
-                      validateOnChange: false,
-                      onChanged: (value) {
-                        setState(() {
-                          _manualUsageB = double.tryParse(value);
-                          // _checkUsageOK();
-                          // _checkSingularBillReady();
-                        });
-                        _checkGen3ManualUsage();
-                      },
-                      onEditingComplete: () {
-                        _checkUsageOK();
-                        _checkSingularBillReady();
-                      },
-                      onClear: () {
-                        setState(() {
-                          _manualUsageB = null;
-                          _manualUsageErrorTextB = null;
-                        });
-                        _checkGen3ManualUsage();
-                      },
-                      validator: usageValidator,
-                      onValidate: (result) {
-                        setState(() {
-                          _inputErrorText = result;
-                          _manualUsageErrorTextB = result;
-                        });
-
-                        _checkUsageOK();
-                        _checkSingularBillReady();
-
-                        if (result == null) {
-                          return;
-                        }
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  getUsageHint(_autoUsageHintN),
-                  getTypeTag('N'),
-                  horizontalSpaceSmall,
-                  SizedBox(
-                    width: 185,
-                    child: WgtTextField(
-                      appConfig: widget.appConfig,
-                      initialValue:
-                          _manualUsageN == null ? '' : _manualUsageN.toString(),
-                      labelText: 'Manual N Usage (Cu M)',
-                      hintText: 'Enter N usage (Cu M)',
-                      validateOnChange: false,
-                      onChanged: (value) {
-                        setState(() {
-                          _manualUsageN = double.tryParse(value);
-                          // _checkUsageOK();
-                          // _checkSingularBillReady();
-                        });
-                        _checkGen3ManualUsage();
-                      },
-                      onEditingComplete: () {
-                        _checkUsageOK();
-                        _checkSingularBillReady();
-                      },
-                      onClear: () {
-                        setState(() {
-                          _manualUsageN = null;
-                          _manualUsageErrorTextN = null;
-                        });
-                        _checkGen3ManualUsage();
-                      },
-                      validator: usageValidator,
-                      onValidate: (result) {
-                        setState(() {
-                          _inputErrorText = result;
-                          _manualUsageErrorTextN = result;
-                        });
-
-                        _checkUsageOK();
-                        _checkSingularBillReady();
-
-                        if (result == null) {
-                          return;
-                        }
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  getUsageHint(_autoUsageHintG),
-                  getTypeTag('G'),
-                  horizontalSpaceSmall,
-                  SizedBox(
-                    width: 185,
-                    child: WgtTextField(
-                      appConfig: widget.appConfig,
-                      initialValue:
-                          _manualUsageG == null ? '' : _manualUsageG.toString(),
-                      labelText: 'Manual G Usage (kWh)',
-                      hintText: 'Enter G usage (kWh)',
-                      validateOnChange: false,
-                      onChanged: (value) {
-                        setState(() {
-                          _manualUsageG = double.tryParse(value);
-                          // _checkUsageOK();
-                          // _checkSingularBillReady();
-                        });
-                        _checkGen3ManualUsage();
-                      },
-                      onEditingComplete: () {
-                        _checkUsageOK();
-                        _checkSingularBillReady();
-                      },
-                      onClear: () {
-                        setState(() {
-                          _manualUsageG = null;
-                          _manualUsageErrorTextG = null;
-                        });
-                        _checkGen3ManualUsage();
-                      },
-                      validator: usageValidator,
-                      onValidate: (result) {
-                        setState(() {
-                          _inputErrorText = result;
-                          _manualUsageErrorTextG = result;
-                        });
-
-                        _checkUsageOK();
-                        _checkSingularBillReady();
-
-                        if (result == null) {
-                          return;
-                        }
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ],
+          const Text(
+            'Enter final billable usage for every meter interval. Enter 0 for no usage.',
+            textAlign: TextAlign.center,
           ),
+          verticalSpaceSmall,
+          WgtCommButton(
+            key: ValueKey(_manualLookupVersion),
+            inComm: _loadingManualMeters,
+            label: _loadingManualMeters ? 'Retrieving tenant meters...' : 'Get tenant meters',
+            enabled: _tariffPackageOK && !_loadingManualMeters,
+            onPressed: _getManualMeters,
+          ),
+          verticalSpaceSmall,
+          if (!_tariffPackageOK)
+            const Text('Select a tariff package to get tenant meters.'),
+          if (_manualMeterError != null)
+            getErrorTextPrompt(context: context, errorText: _manualMeterError!),
+          for (final meters in groups.values) _getManualGroupCard(meters),
         ],
       ),
     );
   }
 
-  double maxUsage = 10000000;
-  String? usageValidator(String? value) {
-    if (value == null || value.isEmpty) {
-      return null;
-    }
-
-    if (double.tryParse(value) == null) {
-      return 'Please enter a valid number';
-    }
-    //positive number
-    if (double.parse(value) < 0) {
-      return 'Please enter a positive number';
-    }
-    // check max usage
-    if (double.parse(value) > maxUsage) {
-      return 'Please enter a value less than $maxUsage';
-    }
-    return null;
-  }
-
-  String? rateValidator(String? value) {
-    if (value == null || value.isEmpty) {
-      return null;
-    }
-
-    if (double.tryParse(value) == null) {
-      return 'Please enter a valid number';
-    }
-    //positive number
-    if (double.parse(value) < 0) {
-      return 'Please enter a positive number';
-    }
-    return null;
-  }
-
-  Widget getAutoUageHintButton() {
-    if (_useAutoUsage) {
-      return Container();
-    }
-    if (_errorTextUsageHint.isNotEmpty) {
-      return getErrorTextPrompt(
-          context: context, errorText: _errorTextUsageHint, margin: 13);
-    }
-    bool tenantOK = true;
-    bool durationOK =
-        _selectedFromDateTime != null && _selectedToDateTime != null;
-    return //button
-        InkWell(
-      onTap:
-          !durationOK || !tenantOK || _gettingAutoUsage ? null : _getAutoUsage,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.primary.withAlpha(192),
-          borderRadius: BorderRadius.circular(5),
-        ),
-        child: _gettingAutoUsage
-            ? xtWait(
-                color: Theme.of(context).colorScheme.onSurface,
-              )
-            : Text('Get Auto Usage Hint',
-                style: TextStyle(
-                  color: !durationOK || !tenantOK
-                      ? Theme.of(context).hintColor
-                      : Theme.of(context).colorScheme.onSurface,
-                )),
+  Widget _getManualGroupCard(Map<String, List<Map<String, dynamic>>> meters) {
+    final groups = meters.values.first.first['meter_groups'] as List? ?? const [];
+    final names = [
+      for (final group in groups)
+        (group['name'] as String? ?? '').isEmpty ? 'MG ${group['id']}' : group['name'],
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: MeterGroupCard(
+        name: names.isEmpty ? 'Meter group unavailable' : names.join(' / '),
+        label: groups.map((g) => g['label'] ?? '').where((label) => label != '').join(' / '),
+        meters: [for (final intervals in meters.values) _getManualMeterRow(intervals)],
       ),
     );
   }
 
-  Widget getUsageHint(String? usageStr) {
-    String displayStr = usageStr ?? '';
-    double stringDisplaySize = 1.116 *
-        getStringDisplaySize(displayStr, const TextStyle(fontSize: 15)).width;
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: SizedBox(
-        width: 120,
-        child: Align(
-          alignment: Alignment.centerRight,
-          child: WgtPopupButton(
-            width: stringDisplaySize,
-            height: 20,
-            direction: 'right',
-            popupWidth: 90,
-            popupHeight: 30,
-            // backgroundColor: Theme.of(context).colorScheme.primary,
-            //  Colors.green.shade700,
-            popupChild: Container(
-              decoration: BoxDecoration(
-                color: Theme.of(context).scaffoldBackgroundColor.withAlpha(21),
-                border: Border.all(
-                  color: Theme.of(context).hintColor.withAlpha(75),
-                ),
-                borderRadius: BorderRadius.circular(5),
-                boxShadow: [
-                  BoxShadow(
-                    color: Theme.of(context).hintColor.withAlpha(21),
-                    spreadRadius: 0,
-                    blurRadius: 2,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: const Align(
-                alignment: Alignment.center,
-                child: Text('Copied'),
-              ),
+  Widget _getLegacyManualUsageBox() {
+    const units = {
+      'E': 'kWh',
+      'W': 'Cu M',
+      'B': 'kWh',
+      'N': 'Cu M',
+      'G': 'kWh',
+    };
+    final tooManyEntries =
+        _legacyQuantities.values.where((v) => v.trim().isNotEmpty).length > 1;
+    return Column(
+      children: [
+        const Text('Please put value AFTER usage factor applied'),
+        Text(
+          tooManyEntries
+              ? 'Manual usage must contain only one meter type'
+              : 'Enter manual usage for one meter type only',
+          style: TextStyle(
+            color: tooManyEntries ? Theme.of(context).colorScheme.error : null,
+          ),
+        ),
+        TextButton(
+          onPressed: _loadingLegacyHints ? null : _getLegacyAutoUsageHints,
+          child: const Text('Get Auto Usage Hint'),
+        ),
+        if (_legacyHintError != null)
+          getErrorTextPrompt(context: context, errorText: _legacyHintError!),
+        for (final entry in units.entries)
+          _getLegacyUsageField(entry.key, entry.value),
+      ],
+    );
+  }
+
+  Widget _getLegacyUsageField(String type, String unit) {
+    final hint = _legacyAutoUsageHints[type];
+    final input = _legacyQuantities[type]?.trim() ?? '';
+    final quantity = _parseQuantity(input);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (hint != null) SelectableText(hint.toStringAsFixed(3)),
+        getTypeTag(type),
+        horizontalSpaceSmall,
+        SizedBox(
+          width: 185,
+          child: TextField(
+            key: ValueKey((_manualLookupVersion, type)),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: 'Manual $type Usage ($unit)',
+              errorText:
+                  input.isNotEmpty && (quantity == null || quantity > 10000000)
+                      ? 'Enter a value from 0 to 10000000'
+                      : null,
             ),
-            child: Text(
-              displayStr,
-              style: TextStyle(
-                color: Theme.of(context).hintColor,
-              ),
-            ),
-            onTap: () {
-              Clipboard.setData(ClipboardData(text: displayStr));
+            onChanged: (value) {
+              setState(() {
+                _legacyQuantities[type] = value;
+                _checkUsageOK();
+              });
+              _checkSingularBillReady();
             },
           ),
         ),
+      ],
+    );
+  }
+
+  Widget _getManualMeterRow(List<Map<String, dynamic>> intervals) {
+    final meter = intervals.first;
+    final serial = meter['meter_sn']?.toString().trim();
+    final location = meter['meter_location']?.toString().trim();
+    final label =
+        serial == null || serial.isEmpty ? 'Meter ${meter['meter_id']}' : serial;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        children: [
+          MeterReadingHeading([
+            if ((meter['meter_name'] ?? '') != '' && meter['meter_name'] != label)
+              meter['meter_name'],
+            label,
+          ].join(' - ')),
+          Text('${location == null || location.isEmpty ? 'Location not available' : location} · '
+              '${meter['utility_type']} (${meter['unit']})'),
+          for (final interval in intervals) _getManualMeterField(interval),
+        ],
+      ),
+    );
+  }
+
+  Widget _getManualMeterField(Map<String, dynamic> interval) {
+    final id = interval['interval_id'] as String;
+    final version = _manualLookupVersion;
+    final value = _manualQuantities[id] ?? '';
+    final from = interval['from_timestamp'].toString().replaceFirst('T', ' ');
+    final to = interval['to_timestamp'].toString().replaceFirst('T', ' ');
+    final unit = interval['unit'];
+    final label = 'usage ($unit)';
+
+    void updateUsage(String value) {
+      if (version != _manualLookupVersion) return;
+      setState(() {
+        _manualQuantities[id] = value;
+        _checkUsageOK();
+      });
+      _checkSingularBillReady();
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('$from to $to · Rate: ${interval['rate']} per $unit'),
+          verticalSpaceTiny,
+          MeterReadingInputBox(
+            child: WgtTextField(
+              key: ValueKey((version, id)),
+              appConfig: widget.appConfig,
+              labelText: label,
+              hintText: label,
+              initialValue: value,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              validator: (String input) {
+                if (input.trim().isEmpty) return 'Required';
+                return _parseQuantity(input) == null
+                    ? 'Enter a finite number greater than or equal to 0'
+                    : null;
+              },
+              onChanged: updateUsage,
+              onClear: () => updateUsage(''),
+            ),
+          ),
+        ],
       ),
     );
   }

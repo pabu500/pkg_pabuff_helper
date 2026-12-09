@@ -2137,135 +2137,138 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
         // verticalSpaceTiny,
         // if (_selectedListController != null)
         Row(
+          mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             getAddItemButton(),
-            Offstage(
-              offstage: !widget.showFinder,
-              child: WgtPagItemFinderFlexi2(
-                key: _finderRefreshKey, //_listContentRefreshKey,
-                enableSearch: widget.enableSearch,
-                initialNoR: widget.initialNoR,
-                loadOnInit: widget.loadOnInit,
-                width: widget.width,
-                widthOffset: widget.widthOffset,
-                loggedInUser: loggedInUser!,
-                appConfig: widget.appConfig,
-                projectId: loggedInUser!.selectedScope.projectProfile!.id,
-                itemKind: widget.itemKind,
-                itemType: _selectedListController!.itemTypeEnum,
-                listContextType: widget.listContextType,
-                listController: _selectedListController!,
-                selectedItemInfoList: widget.selectedItemInfoList,
-                isCompactMode: widget.isCompactFinder,
-                isSingleItemMode: widget.isSingleItemMode,
-                meterTypeList: meterTypeList,
-                // right padding as clerance for context menu
-                sidePadding: const EdgeInsets.only(left: 0, right: 60),
-                showTimeRangePicker: widget.showTimeRangePicker,
-                timeRangePickerWidget: widget.timeRangePickerWidget,
-                maxDurationDays:
-                    widget.listContextType == PagListContextType.usage
-                    ? 1100
-                    : null,
-                initialFilterMap: initialFilterMap,
-                initialFilterGroupType: _initialFilterGroupType,
-                isInitialValueMutable: _isInitialValueMutable,
-                allowFlexiLabel: widget.allowFlexiLabel,
-                hint: widget.hint,
-                additionalQuery: widget.additionalQuery,
-                sortBy: _sortBy,
-                sortOrder: _sortOrder,
-                aclResLabel: widget.aclResLabel,
-                aclListOperation: widget.aclListOperation,
-                onSearching: () {
-                  setState(() {
-                    _isFetchingItemList = true;
-                  });
-                  widget.onSearching?.call();
-                },
-                onClearSearch: () {
-                  widget.onSearching?.call();
-                  _resetFinder();
-                },
-                onModified: () {
-                  widget.onSearching?.call();
-                  _resetFinder();
-                },
-                onResult: (Map<String, dynamic> itemFindResult) {
-                  if (itemFindResult['error'] != null) {
+            Flexible(
+              child: Offstage(
+                offstage: !widget.showFinder,
+                child: WgtPagItemFinderFlexi2(
+                  key: _finderRefreshKey, //_listContentRefreshKey,
+                  enableSearch: widget.enableSearch,
+                  initialNoR: widget.initialNoR,
+                  loadOnInit: widget.loadOnInit,
+                  width: widget.width,
+                  widthOffset: widget.widthOffset,
+                  loggedInUser: loggedInUser!,
+                  appConfig: widget.appConfig,
+                  projectId: loggedInUser!.selectedScope.projectProfile!.id,
+                  itemKind: widget.itemKind,
+                  itemType: _selectedListController!.itemTypeEnum,
+                  listContextType: widget.listContextType,
+                  listController: _selectedListController!,
+                  selectedItemInfoList: widget.selectedItemInfoList,
+                  isCompactMode: widget.isCompactFinder,
+                  isSingleItemMode: widget.isSingleItemMode,
+                  meterTypeList: meterTypeList,
+                  // right padding as clerance for context menu
+                  sidePadding: const EdgeInsets.only(left: 0, right: 60),
+                  showTimeRangePicker: widget.showTimeRangePicker,
+                  timeRangePickerWidget: widget.timeRangePickerWidget,
+                  maxDurationDays:
+                      widget.listContextType == PagListContextType.usage
+                      ? 1100
+                      : null,
+                  initialFilterMap: initialFilterMap,
+                  initialFilterGroupType: _initialFilterGroupType,
+                  isInitialValueMutable: _isInitialValueMutable,
+                  allowFlexiLabel: widget.allowFlexiLabel,
+                  hint: widget.hint,
+                  additionalQuery: widget.additionalQuery,
+                  sortBy: _sortBy,
+                  sortOrder: _sortOrder,
+                  aclResLabel: widget.aclResLabel,
+                  aclListOperation: widget.aclListOperation,
+                  onSearching: () {
                     setState(() {
-                      _isFetchingItemList = false;
-                      _errorText = itemFindResult['error'];
+                      _isFetchingItemList = true;
                     });
-                    return;
-                  }
-                  _errorText = '';
-
-                  if (_listControllerList.isEmpty) {
-                    final configs = itemFindResult['list_config'];
-                    if (configs == null && widget.listController == null) {
+                    widget.onSearching?.call();
+                  },
+                  onClearSearch: () {
+                    widget.onSearching?.call();
+                    _resetFinder();
+                  },
+                  onModified: () {
+                    widget.onSearching?.call();
+                    _resetFinder();
+                  },
+                  onResult: (Map<String, dynamic> itemFindResult) {
+                    if (itemFindResult['error'] != null) {
                       setState(() {
                         _isFetchingItemList = false;
-                        _errorText = 'Failed to get list config';
+                        _errorText = itemFindResult['error'];
                       });
                       return;
                     }
+                    _errorText = '';
 
-                    for (var config in configs ?? const []) {
-                      _listControllerList.add(
-                        MdlPagListController.fromJson(
-                          config,
-                          currentPortalType: widget.appConfig.portalType,
-                          currentScopeType: loggedInUser!.selectedScope
-                              .getScopeType(),
-                        ),
-                      );
+                    if (_listControllerList.isEmpty) {
+                      final configs = itemFindResult['list_config'];
+                      if (configs == null && widget.listController == null) {
+                        setState(() {
+                          _isFetchingItemList = false;
+                          _errorText = 'Failed to get list config';
+                        });
+                        return;
+                      }
+
+                      for (var config in configs ?? const []) {
+                        _listControllerList.add(
+                          MdlPagListController.fromJson(
+                            config,
+                            currentPortalType: widget.appConfig.portalType,
+                            currentScopeType: loggedInUser!.selectedScope
+                                .getScopeType(),
+                          ),
+                        );
+                      }
                     }
+
+                  if (_currentPage == 1) {
+                    _totalItemCount = itemFindResult['count'];
                   }
+                  _entityItems.clear();
+                  _entityItems.addAll(itemFindResult['item_list']);
 
-                if (_currentPage == 1) {
-                  _totalItemCount = itemFindResult['count'];
-                }
-                _entityItems.clear();
-                _entityItems.addAll(itemFindResult['item_list']);
+                  setState(() {
+                    _totalItemCount = itemFindResult['count'];
 
-                setState(() {
-                  _totalItemCount = itemFindResult['count'];
+                      // copy the query map from the item finder
+                      _queryMap = Map<String, dynamic>.from(
+                        itemFindResult['query_map'],
+                      );
+                      _paneResultKey = UniqueKey();
+                      _currentPage =
+                          int.tryParse(
+                            _queryMap['current_page']?.toString() ?? '',
+                          ) ??
+                          1;
+                      _sortBy = _queryMap['sort_by']?.toString();
+                      _sortOrder = _queryMap['sort_order']?.toString();
 
-                    // copy the query map from the item finder
-                    _queryMap = Map<String, dynamic>.from(
-                      itemFindResult['query_map'],
-                    );
-                    _paneResultKey = UniqueKey();
-                    _currentPage =
-                        int.tryParse(
-                          _queryMap['current_page']?.toString() ?? '',
-                        ) ??
-                        1;
-                    _sortBy = _queryMap['sort_by']?.toString();
-                    _sortOrder = _queryMap['sort_order']?.toString();
+                    _maxRowsPerPage =
+                        int.parse(_queryMap['max_rows_per_page'] ?? '20');
 
-                  _maxRowsPerPage =
-                      int.parse(_queryMap['max_rows_per_page'] ?? '20');
-
-                  if (_totalItemCount == 0) {
-                    _showEmptyResult = true;
-                  } else {
-                    _showEmptyResult = false;
-                  }
-                  _isFetchingItemList = false;
-                });
-
-                setState(() {
-                  _isFetchingItemList = false;
-                });
-
-                  widget.onResult?.call({
-                    ...itemFindResult,
-                    'query_map': Map<String, dynamic>.from(_queryMap),
+                    if (_totalItemCount == 0) {
+                      _showEmptyResult = true;
+                    } else {
+                      _showEmptyResult = false;
+                    }
+                    _isFetchingItemList = false;
                   });
-                },
+
+                  setState(() {
+                    _isFetchingItemList = false;
+                  });
+
+                    widget.onResult?.call({
+                      ...itemFindResult,
+                      'query_map': Map<String, dynamic>.from(_queryMap),
+                    });
+                  },
+                ),
               ),
             ),
           ],

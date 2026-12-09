@@ -1,3 +1,4 @@
+import 'package:buff_helper/pagrid_helper/ems_helper/billing_helper/cw_bill/meter_reading_table.dart';
 import 'package:buff_helper/pagrid_helper/ems_helper/billing_helper/cw_bill/principal_address_cw.dart';
 import 'package:buff_helper/pagrid_helper/ems_helper/billing_helper/billing_helper.dart';
 import 'package:buff_helper/pagrid_helper/ems_helper/billing_helper/billing_helper2.dart';
@@ -9,6 +10,7 @@ import 'dart:ui' as ui;
 import 'package:buff_helper/pagrid_helper/ems_helper/billing_helper/meter_usage_cost_rounding.dart';
 import 'package:buff_helper/pagrid_helper/ems_helper/tenant/pag_ems_type_usage_calc_rl.dart';
 import 'package:buff_helper/pagrid_helper/ems_helper/tenant/pag_ems_type_usage_calc_rl2.dart';
+import 'package:buff_helper/pagrid_helper/ems_helper/tenant/pag_ems_type_usage_calc2.dart';
 
 import 'dart:typed_data';
 
@@ -43,6 +45,26 @@ void main() {
   final originalCache = PdfBaseCache.defaultCache;
   setUp(() => PdfBaseCache.defaultCache = _OfflineCache());
   tearDown(() => PdfBaseCache.defaultCache = originalCache);
+  test('Gen3 preview and issued bill use the stored manual meter cost', () {
+    final preview = PagEmsTypeUsageCalc2(
+      costDecimals: 2,
+      meterType: 'E',
+      rate: 253.87,
+      frozenManualCost: 634.67,
+      manualUsageList: [{'meter_type': 'E', 'usage': 2.5}],
+    )..doSingularCalc();
+    final issued = PagEmsTypeUsageCalcRl2(
+      costDecimals: 2,
+      meterType: 'E',
+      billedRate: 253.87,
+      billedManualUsage: 2.5,
+      frozenManualCost: 634.67,
+      lineItemList: const [],
+    )..doSingularCalc();
+    expect(preview.getTypeUsage('E')!.cost, 634.67);
+    expect(issued.getTypeUsage('E')!.cost, 634.67);
+  });
+
   test('meter cents reconcile to the billed total including half cents', () {
     final rounding = MeterUsageCostRounding();
     final costs = [for (var i = 0; i < 3; i++) rounding.add(1, 0.335)!];
@@ -89,6 +111,96 @@ void main() {
         }),
         '',
       );
+    },
+  );
+  test(
+    'Gen3 manual meter details keep a zero and a timed tariff split',
+    () async {
+      Map<String, dynamic> slot(String reason, {int meterCount = 1}) => {
+        'from_timestamp': '2026-09-01T00:00:00',
+        'to_timestamp': '2026-10-01T00:00:00',
+        'exclude_auto_usage': true,
+        'billed_meter_details': {
+          'version': 1,
+          'capture_reason': reason,
+          'sections': [
+            {
+              'meter_type': 'E',
+              'label': 'Electricity',
+              'unit': 'kWh',
+              'manual_usage': '60',
+              'display_usage': '60',
+              'manual_meter_usage': [
+                for (var i = 1; i <= meterCount; i++) ...[
+                  {
+                    'meter_sn': 'M-$i',
+                    'meter_location': '#01-01',
+                    'from_timestamp': '2026-09-01T00:00:00',
+                    'to_timestamp': '2026-09-15T12:00:00',
+                    'unit': 'kWh',
+                    'quantity': '0',
+                    'rate': '0.2',
+                    'amount': '0.00',
+                  },
+                  {
+                    'meter_sn': 'M-$i',
+                    'meter_location': '#01-01',
+                    'from_timestamp': '2026-09-15T12:00:00',
+                    'to_timestamp': '2026-10-01T00:00:00',
+                    'unit': 'kWh',
+                    'quantity': '60',
+                    'rate': '0.3',
+                    'amount': '18.00',
+                  },
+                ],
+              ],
+            },
+          ],
+        },
+      };
+      final draft = slot('generation');
+      final verified = slot('verification');
+      expect(cwManualMeterRows(draft), [
+        [
+          'M-1',
+          '#01-01',
+          '2026-09-01 to\n2026-09-15 12:00:00',
+          'Manual',
+          '',
+          '',
+          '0 kWh',
+          '0.2',
+          '0.00',
+        ],
+        [
+          'M-1',
+          '#01-01',
+          '2026-09-15 12:00:00 to\n2026-10-01',
+          'Manual',
+          '',
+          '',
+          '60 kWh',
+          '0.3',
+          '18.00',
+        ],
+      ]);
+      expect(cwManualMeterRows(verified), cwManualMeterRows(draft));
+      for (final bill in [draft, verified]) {
+        final doc = pw.Document();
+        doc.addPage(await _invoice(3, null, singularUsage: [bill]).getPage2());
+        expect(await doc.save(), isNotEmpty);
+        expect(doc.document.pdfPageList.pages, hasLength(1));
+      }
+      final manyMeters = pw.Document();
+      manyMeters.addPage(
+        await _invoice(
+          3,
+          null,
+          singularUsage: [slot('generation', meterCount: 55)],
+        ).getPage2(),
+      );
+      expect(await manyMeters.save(), isNotEmpty);
+      expect(manyMeters.document.pdfPageList.pages.length, greaterThan(1));
     },
   );
   for (final gen in [2, 3]) {

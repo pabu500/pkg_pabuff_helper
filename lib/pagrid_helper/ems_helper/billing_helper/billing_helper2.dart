@@ -149,6 +149,8 @@ Map<String, dynamic> prepCalcedBillInfoRl2(Map<String, dynamic> billInfo) {
       billedAutoUsage: billedAutoUsage,
       billedManualUsage: billedManualUsage,
       billedRate: billedRate,
+      frozenManualCost:
+          _billValueToDouble(singularUsage['manual_meter_usage_cost_amount']),
       billedGst: billedGstRate,
       billedGstAmount: billedGstAmount,
       billedUsageCostAmount: billedUsageCostAmount,
