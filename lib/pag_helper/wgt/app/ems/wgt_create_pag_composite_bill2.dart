@@ -112,8 +112,19 @@ class _WgtCreatePagCompositeBill2State
   late final _paymentHold = BillPaymentHoldController(widget.appConfig, widget.loggedInUser);
   void _refreshPaymentHold() { if (mounted) setState(() {}); }
 
+  bool get _hasManualPeriods =>
+      widget.loggedInUser.selectedScope.projectProfile?.name ==
+          manualMeterBillingProject &&
+      _singularBillInfoList.any((period) => period['use_auto_usage'] == 'false');
+
+  bool get _hasMixedUsageModes => _hasManualPeriods &&
+      _singularBillInfoList.any((period) => period['use_auto_usage'] == 'true');
+
   Future<dynamic> _genBill() async {
-    if (!_createIniBalBill && !_paymentHold.valid) return;
+    if (_generatingBill ||
+        (!_createIniBalBill && (!_paymentHold.valid || !_singularBillListOK))) {
+      return;
+    }
     if (_totalTenantCount != 1) {
       dev.log('Please select 1 tenant');
 
@@ -127,16 +138,28 @@ class _WgtCreatePagCompositeBill2State
       _billResult.clear();
     });
 
-    // _genAlignedFromTo(_selectedStartDate, _selectedEndDate);
-
+    final manual = !_createIniBalBill && _hasManualPeriods;
     try {
       Map<String, dynamic> queryMap = {
         'scope': widget.loggedInUser.selectedScope.toScopeMap(),
-        'tenant_id': _tenentInfoList.first['id'],
+        'tenant_id': manual
+            ? _tenentInfoList.first['id'].toString()
+            : _tenentInfoList.first['id'],
         'tenant_name': _tenentInfoList.first['tenant_name'],
         'tenant_lc_status': _tenentInfoList.first['lc_status'],
         'gen_by': widget.loggedInUser.username,
-        'singular_bill_info_list': _singularBillInfoList,
+        'singular_bill_info_list': [
+          for (final period in _singularBillInfoList)
+            Map<String, dynamic>.of(period)
+              ..remove('key')
+              ..remove('is_ready')
+              ..remove('manual_meter_usage'),
+        ],
+        if (manual)
+          'manual_meter_usage': [
+            for (final period in _singularBillInfoList)
+              ...(period['manual_meter_usage'] as List<Map<String, dynamic>>),
+          ],
         'create_initial_balance_bill': _createIniBalBill.toString(),
         if (!_createIniBalBill) ..._paymentHold.requestFields,
       };
@@ -178,12 +201,14 @@ class _WgtCreatePagCompositeBill2State
         MdlPagSvcClaim(
           username: widget.loggedInUser.username,
           userId: widget.loggedInUser.id,
+          roleId: manual ? widget.loggedInUser.selectedRole?.id : null,
           target: getAclTargetStr(AclTarget.bill_p_entity),
           scope: '',
           operation: AclOperation.create.name,
         ),
         loginToken: widget.loggedInUser.loginToken,
       );
+      if (!mounted) return;
       if (result['error'] != null) {
         dev.log(result['error']);
       } else {
@@ -196,20 +221,29 @@ class _WgtCreatePagCompositeBill2State
       _paymentHold.reset();
       widget.onCreated?.call();
     } catch (err) {
+      if (!mounted) return;
       dev.log('Error generating bill: $err');
-
-      _errorText = getErrorText(err, defaultErrorText: defaultErrorText);
+      if (manual) {
+        // Reset the manual periods below so a rejected set of interval IDs
+        // cannot be submitted again without a fresh lookup.
+        showInfoDialog(context, 'Error',
+            getManualMeterBillingError(err, fallback: defaultErrorText));
+      } else {
+        _errorText = getErrorText(err, defaultErrorText: defaultErrorText);
+      }
     } finally {
-      setState(() {
-        _generatingBill = false;
-        if (_errorText.isNotEmpty) {
-          showInfoDialog(context, 'Error', _errorText);
-        }
-      });
-      _resetSingularBillList();
-      _resetLineItem();
-      _resetBillDate(resetDateRange: true);
-      _resetCollectionDate(resetDateRange: true);
+      if (mounted) {
+        setState(() {
+          _generatingBill = false;
+          if (_errorText.isNotEmpty) {
+            showInfoDialog(context, 'Error', _errorText);
+          }
+        });
+        _resetSingularBillList();
+        _resetLineItem();
+        _resetBillDate(resetDateRange: true);
+        _resetCollectionDate(resetDateRange: true);
+      }
     }
   }
 
@@ -220,9 +254,9 @@ class _WgtCreatePagCompositeBill2State
   }
 
   void _checkSingularBillListOk() {
-    _singularBillListOK = _singularBillInfoList.isNotEmpty &&
-        _singularBillInfoList.every((element) =>
-            element['is_ready'] != null && element['is_ready'] == true);
+    _singularBillListOK = !_hasMixedUsageModes &&
+        _singularBillInfoList.isNotEmpty &&
+        _singularBillInfoList.every((period) => period['is_ready'] == true);
   }
 
   void _checkLineItemOk() {
@@ -300,9 +334,14 @@ class _WgtCreatePagCompositeBill2State
       _queryTenantsComplete = false;
       _tenentInfoList.clear();
       _totalTenantCount = 0;
+      _tenantOK = false;
       _showEmptyResultTenant = false;
       _errorText = '';
       _billResult.clear();
+      _assignedTpInfoList.clear();
+      _createIniBalBill = false;
+      _iniBalBillExists = false;
+      _iniBalBillIsReleased = false;
 
       _singularBillInfoList.clear();
     });
@@ -444,6 +483,12 @@ class _WgtCreatePagCompositeBill2State
                   additionalQuery: const {
                     'get_initial_balance_payment_info': 'true',
                   },
+                  onSearching: () {
+                    if (_hasManualPeriods && !_generatingBill) {
+                      _resetAll();
+                      _paymentHold.reset();
+                    }
+                  },
                   onResult: (Map<String, dynamic> result) {
                     _resetAll();
                     _paymentHold.reset();
@@ -463,7 +508,8 @@ class _WgtCreatePagCompositeBill2State
                           _totalTenantCount == 0 ? true : false;
                       _errorText = '';
 
-                      _tenantOK = _totalTenantCount == 1 ? true : false;
+                      _tenantOK = _totalTenantCount == 1;
+                      if (!_tenantOK) return;
 
                       _updateTpInfoList(_tenentInfoList.first);
 
@@ -491,6 +537,11 @@ class _WgtCreatePagCompositeBill2State
                 getAddSingluarBillButton(),
                 verticalSpaceTiny,
                 ...getSingularBillList(),
+                if (_hasMixedUsageModes)
+                  getErrorTextPrompt(
+                    context: context,
+                    errorText: 'Use manual meter usage for every period on this bill, or use automatic usage for every period.',
+                  ),
                 if (showBillComponent) const Divider(thickness: 0.5),
                 getLineItems(),
                 verticalSpaceSmall,
@@ -801,6 +852,7 @@ class _WgtCreatePagCompositeBill2State
 
                 setState(() {
                   _singularBillWgtList.add(WgtCreatePagSingularBill2(
+                    key: singularBillKey,
                     appConfig: widget.appConfig,
                     appContext: widget.pagAppContext,
                     loggedInUser: widget.loggedInUser,
@@ -810,24 +862,21 @@ class _WgtCreatePagCompositeBill2State
                     singularBillKey: singularBillKey,
                     onChanged: (UniqueKey singularBillKey,
                         Map<String, dynamic> singularBillInfo) {
-                      // update the singular bill info list
-                      int index = _singularBillInfoList.indexWhere(
+                      final index = _singularBillInfoList.indexWhere(
                           (element) => element['key'] == singularBillKey);
-                      if (index != -1) {
-                        _singularBillInfoList[index] = singularBillInfo;
-                      }
+                      if (index < 0) return;
                       setState(() {
+                        _singularBillInfoList[index] = {
+                          ...singularBillInfo,
+                          'key': singularBillKey,
+                        };
                         _timePickerKey = UniqueKey();
 
                         _billDate = null;
                         _collectionEndDate = null;
                         _collectionStartDate = null;
 
-                        _singularBillListOK =
-                            _singularBillInfoList.isNotEmpty &&
-                                _singularBillInfoList.every((element) =>
-                                    element['is_ready'] != null &&
-                                    element['is_ready'] == true);
+                        _checkSingularBillListOk();
                       });
                     },
                   ));
@@ -1651,14 +1700,11 @@ class _WgtCreatePagCompositeBill2State
   }
 
   Widget getGenBillButton() {
-    setState(() {
-      // _tenantOK = _totalTenantCount == 1;
-      _checkTenantOk();
-      _checkLineItemOk();
-      _checkSingularBillListOk();
-      _checkBillDateOk();
-      _checkCollectionDateOk();
-    });
+    _checkTenantOk();
+    _checkLineItemOk();
+    _checkSingularBillListOk();
+    _checkBillDateOk();
+    _checkCollectionDateOk();
     bool enableGenBill = _tenantOK &&
         _singularBillListOK &&
         _lineItemOK &&

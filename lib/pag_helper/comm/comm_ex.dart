@@ -129,7 +129,9 @@ Future<dynamic> ex2({
   svcClaim.endpoint = endpoint;
 
   String svcToken = '';
-  if (endpoint == PagUrlBase.eptGetItemList2 || endpoint == PagUrlBase.eptGetLandlordLogo) {
+  if (endpoint == PagUrlBase.eptGetItemList2 ||
+      endpoint == PagUrlBase.eptGetLandlordLogo ||
+      endpoint == PagUrlBase.eptGetAmgrLogo) {
     final legacyClaim = MdlPagSvcClaim(username: svcClaim.username, userId: svcClaim.userId, roleId: svcClaim.roleId);
     final headers = await tenantOperationHeaders(legacyClaim, user: loggedInUser);
     svcToken = headers['Authorization']!.substring('Bearer '.length);

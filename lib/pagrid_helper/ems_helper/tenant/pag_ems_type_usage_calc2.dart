@@ -6,6 +6,7 @@ class PagEmsTypeUsageCalc2 {
   final int _costDecimals;
   final String? _meterType;
   final double? _rate;
+  final double? _frozenManualCost;
   final double? _gst;
   final Map<String, dynamic> _autoUsageSummary;
   final List<Map<String, dynamic>> _manualUsageList;
@@ -30,6 +31,7 @@ class PagEmsTypeUsageCalc2 {
     required int costDecimals,
     String? meterType,
     double? rate,
+    double? frozenManualCost,
     double? gst,
     Map<String, dynamic> autoUsageSummary = const {},
     List<Map<String, dynamic>> manualUsageList = const [],
@@ -42,6 +44,7 @@ class PagEmsTypeUsageCalc2 {
   })  : _costDecimals = costDecimals,
         _meterType = meterType?.trim().toUpperCase(),
         _rate = rate,
+        _frozenManualCost = frozenManualCost,
         _gst = gst,
         _autoUsageSummary = autoUsageSummary,
         _manualUsageList = manualUsageList,
@@ -98,6 +101,7 @@ class PagEmsTypeUsageCalc2 {
       usage: totalUsage,
       usageFactored: totalUsage,
       rate: _rate,
+      cost: _frozenManualCost,
       costDecimals: _costDecimals,
     );
   }

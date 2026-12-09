@@ -629,6 +629,8 @@ class _WgtPagCompositeBillView2State extends State<WgtPagCompositeBillView2> {
         costDecimals: widget.costDecimals,
         meterType: meterType,
         rate: rate,
+        frozenManualCost:
+            _billFieldToDouble(singularUsage['manual_meter_usage_cost_amount']),
         gst: gst,
         autoUsageSummary: autoUsageSummary ?? {},
         manualUsageList: manualUsageList,

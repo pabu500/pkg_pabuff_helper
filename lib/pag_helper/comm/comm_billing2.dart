@@ -9,6 +9,19 @@ import 'dart:convert';
 
 import '../model/mdl_pag_app_config.dart';
 
+// Period-aware assignment history is currently available for CW P2 only.
+const manualMeterBillingProject = 'cw_p2';
+
+String getManualMeterBillingError(Object error, {required String fallback}) {
+  // The signed billing wrapper surfaces an API error as a plain Exception.
+  // Preserve actionable messages even when the service omits terminal punctuation.
+  final message = error.toString();
+  final displayError = message.startsWith('Exception: ') && !message.endsWith('.')
+      ? '$message.'
+      : error;
+  return getErrorText(displayError, defaultErrorText: fallback);
+}
+
 Future<dynamic> getUsageFactor2(MdlPagAppConfig appConfig,
     Map<String, String> queryMap, MdlPagSvcClaim svcClaim) async {
   svcClaim.svcName = PagSvcType.oresvc2.name;
@@ -92,9 +105,33 @@ Future<dynamic> genPagBill2(MdlPagAppConfig appConfig,
     Map<String, dynamic> queryMap, MdlPagSvcClaim svcClaim, {
     String? loginToken, http.Client? client,
 }) => paymentHoldRequest(appConfig, queryMap, svcClaim, PagUrlBase.eptGenBill,
-    requireLogin: queryMap['bypass_payment_hold'] == true,
+    requireLogin: queryMap['bypass_payment_hold'] == true ||
+        queryMap.containsKey('manual_meter_usage'),
     failureMessage: 'Unable to generate bill. Please try again.',
     loginToken: loginToken, client: client);
+
+Future<List<Map<String, dynamic>>> getManualMeterIntervals(
+  MdlPagAppConfig appConfig,
+  Map<String, dynamic> queryMap,
+  MdlPagSvcClaim svcClaim, {
+  String? loginToken,
+  http.Client? client,
+}) async {
+  final result = await paymentHoldRequest(
+    appConfig,
+    queryMap,
+    svcClaim,
+    PagUrlBase.eptGetManualMeterIntervals,
+    requireLogin: true,
+    failureMessage: 'Unable to get tenant meters. Please try again.',
+    loginToken: loginToken,
+    client: client,
+  );
+  if (result is! List || result.any((interval) => interval is! Map)) {
+    throw const FormatException('Invalid tenant meter interval response');
+  }
+  return [for (final interval in result) Map<String, dynamic>.from(interval)];
+}
 
 Future<dynamic> checkPagTpInfo2(MdlPagAppConfig appConfig,
     Map<String, String> queryMap, MdlPagSvcClaim svcClaim) async {

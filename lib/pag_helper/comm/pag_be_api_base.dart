@@ -314,6 +314,7 @@ class PagUrlBase {
 
   //item
   static const String eptGetItemList = '/item/get_item_list';
+  static const String eptGetAmgrLogo = '/item/get_amgr_logo';
   static const String eptGetLandlordLogo = '/item/get_landlord_logo';
   static const String eptGetItemList2 = '/item/get_item_list2';
   static const String eptGetItemInfo = '/item/get_item_info';
@@ -434,6 +435,8 @@ class PagUrlBase {
   //Billing Manager
   static const String eptGetBill = '/ems/billing/get_bill';
   static const String eptGenBill = '/ems/billing/gen_bill';
+  static const String eptGetManualMeterIntervals =
+      '/ems/billing/get_manual_meter_intervals';
   static const String eptCheckTpRateInfo = '/ems/billing/check_tp_rate_info';
   static const String eptGetReleaseCandidate = '/ems/billing/get_rc';
   static const String eptReleaseBills = '/ems/billing/release_bills';

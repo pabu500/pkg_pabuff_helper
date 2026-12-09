@@ -61,6 +61,7 @@ class WgtPagItemInfoEditPanel2 extends StatefulWidget {
     this.listController,
     this.itemScopeMap,
     this.itemInfoMap,
+    this.loadOrganizationLogo,
     this.loadLandlordLogo,
     this.onClose,
     this.onUpdate,
@@ -77,6 +78,7 @@ class WgtPagItemInfoEditPanel2 extends StatefulWidget {
   final MdlPagListController? listController;
   final Map<String, dynamic>? itemScopeMap;
   final Map<String, dynamic>? itemInfoMap;
+  final Future<Uint8List?> Function(String id)? loadOrganizationLogo;
   final Future<Uint8List?> Function(String id)? loadLandlordLogo;
   final List<Map<String, dynamic>> fieldList;
   final bool isEditableByAcl;
@@ -102,10 +104,14 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
 
   String _currentField = '';
   bool _fieldUpdated = false;
-  bool _savingLandlordLogo = false;
-  bool _hasLandlordLogo = false;
-  Future<Uint8List?>? _landlordLogoPreview;
-  String? _landlordLogoError;
+  bool get _supportsLogo =>
+      widget.itemTypeEnum == PagOrgType.landlord || widget.itemTypeEnum == PagOrgType.amgr;
+  PagOrgType get _logoOwner => widget.itemTypeEnum as PagOrgType;
+
+  bool _savingLogo = false;
+  bool _hasLogo = false;
+  Future<Uint8List?>? _logoPreview;
+  String? _logoError;
 
   final List<Widget> fields = [];
 
@@ -754,10 +760,12 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
         Provider.of<PagUserProvider>(context, listen: false).currentUser;
     _itemDisplayName = widget.itemDisplayName;
     _fieldUpdated = false;
-    if (widget.itemTypeEnum == PagOrgType.landlord &&
-        widget.itemInfoMap?['has_landlord_logo'].toString() == 'true') {
-      _hasLandlordLogo = true;
-      _landlordLogoPreview = widget.loadLandlordLogo?.call(widget.strItemIndex);
+    if (_supportsLogo &&
+        widget.itemInfoMap?['has_${_logoOwner.value}_logo'].toString() == 'true') {
+      _hasLogo = true;
+      _logoPreview = (widget.loadOrganizationLogo ??
+              (_logoOwner == PagOrgType.landlord ? widget.loadLandlordLogo : null))
+          ?.call(widget.strItemIndex);
     }
 
     bool isAtProjectLevel =
@@ -1134,7 +1142,7 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
             ])));
   }
 
-  Future<Uint8List?> _pickLandlordLogo() async {
+  Future<Uint8List?> _pickLogo() async {
     final file = await FilePicker.pickFile(
       type: FileType.custom,
       allowedExtensions: const ['png'],
@@ -1155,14 +1163,14 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
     return bytes;
   }
 
-  Future<void> _saveLandlordLogo({bool clear = false}) async {
-    if (_savingLandlordLogo) return;
+  Future<void> _saveLogo({bool clear = false}) async {
+    if (_savingLogo) return;
     setState(() {
-      _savingLandlordLogo = true;
-      _landlordLogoError = null;
+      _savingLogo = true;
+      _logoError = null;
     });
     try {
-      final bytes = clear ? null : await _pickLandlordLogo();
+      final bytes = clear ? null : await _pickLogo();
       if (!mounted || (!clear && bytes == null)) return;
       final result = await _updateProfile(
         'logo_png_base64',
@@ -1172,39 +1180,39 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
       final error = result.firstOrNull?['error'];
       if (result.isEmpty || error != null) {
         setState(() {
-          _landlordLogoError =
+          _logoError =
               (error is Map ? error['status'] : error)?.toString() ??
-                  'Could not save the landlord logo.';
+                  'Could not save the ${_logoOwner.label.toLowerCase()} logo.';
         });
         return;
       }
       setState(() {
-        _hasLandlordLogo = bytes != null;
-        _landlordLogoPreview = bytes == null ? null : Future.value(bytes);
+        _hasLogo = bytes != null;
+        _logoPreview = bytes == null ? null : Future.value(bytes);
         _fieldUpdated = true;
       });
       widget.onUpdate?.call();
     } on FormatException catch (e) {
-      if (mounted) setState(() => _landlordLogoError = e.message);
+      if (mounted) setState(() => _logoError = e.message);
     } catch (_) {
       if (mounted) {
-        setState(() => _landlordLogoError = 'Could not save the landlord logo.');
+        setState(() => _logoError = 'Could not save the ${_logoOwner.label.toLowerCase()} logo.');
       }
     } finally {
-      if (mounted) setState(() => _savingLandlordLogo = false);
+      if (mounted) setState(() => _savingLogo = false);
     }
   }
 
-  Widget _landlordLogoField() {
+  Widget _logoField() {
     final hintColor = Theme.of(context).hintColor;
-    final uploadLabel = _hasLandlordLogo ? 'Replace PNG' : 'Upload PNG';
+    final uploadLabel = _hasLogo ? 'Replace PNG' : 'Upload PNG';
     Widget logoButton(IconData icon, String tooltip, VoidCallback action,
             {Color? color}) =>
         SizedBox(
           width: 40,
           height: 28,
           child: IconButton(
-            onPressed: _savingLandlordLogo ? null : action,
+            onPressed: _savingLogo ? null : action,
             icon: Icon(icon),
             color: color ?? hintColor,
             padding: EdgeInsets.zero,
@@ -1223,7 +1231,7 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
                 child: Padding(
                   padding: const EdgeInsets.only(right: 5),
                   child: Text(
-                    'Landlord Logo',
+                    '${_logoOwner.label} Logo',
                     textAlign: TextAlign.right,
                     style: TextStyle(color: hintColor),
                   ),
@@ -1236,13 +1244,13 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
                     border: Border.all(color: hintColor, width: 0.5),
                     borderRadius: BorderRadius.circular(5),
                   ),
-                  child: _savingLandlordLogo || !_hasLandlordLogo
+                  child: _savingLogo || !_hasLogo
                       ? Text(
-                          _savingLandlordLogo ? 'Saving…' : 'No logo uploaded',
+                          _savingLogo ? 'Saving…' : 'No logo uploaded',
                           style: TextStyle(color: hintColor),
                         )
                       : FutureBuilder<Uint8List?>(
-                          future: _landlordLogoPreview,
+                          future: _logoPreview,
                           builder: (context, snapshot) {
                             if (snapshot.connectionState == ConnectionState.waiting) {
                               return const Text('Loading logo…');
@@ -1258,7 +1266,7 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
                                   bytes,
                                   height: 72,
                                   fit: BoxFit.contain,
-                                  semanticLabel: '${widget.itemDisplayName} landlord logo',
+                                  semanticLabel: '${widget.itemDisplayName} ${_logoOwner.label.toLowerCase()} logo',
                                   errorBuilder: (_, __, ___) =>
                                       const Text('Logo preview unavailable'),
                                 ),
@@ -1277,13 +1285,13 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
                           logoButton(
                             Icons.upload_file,
                             '$uploadLabel\nUp to 256 KB and 1024 × 1024 pixels',
-                            () => _saveLandlordLogo(),
+                            () => _saveLogo(),
                           ),
-                          if (_hasLandlordLogo)
+                          if (_hasLogo)
                             logoButton(
                               Icons.close,
                               'Clear logo',
-                              () => _saveLandlordLogo(clear: true),
+                              () => _saveLogo(clear: true),
                               color: Theme.of(context).colorScheme.error,
                             ),
                         ],
@@ -1293,7 +1301,7 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
               const SizedBox(width: 35),
             ],
           ),
-          if (_landlordLogoError case final message?)
+          if (_logoError case final message?)
             Padding(
               padding: EdgeInsets.only(left: labelWidth, right: 75, top: 4),
               child: Align(
@@ -1473,9 +1481,9 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
               : Container());
       // fields.add(verticalSpaceSmall);
     }
-    if (widget.itemTypeEnum == PagOrgType.landlord &&
+    if (_supportsLogo &&
         _loggedInUser?.selectedScope.projectProfile?.name == 'cw_p2') {
-      fields.add(_landlordLogoField());
+      fields.add(_logoField());
     }
     return fields;
   }

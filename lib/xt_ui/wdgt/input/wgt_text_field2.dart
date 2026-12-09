@@ -25,6 +25,8 @@ class WgtTextField extends StatefulWidget {
     this.maxLines = 1,
     this.maxLength,
     this.inputFormatters,
+    this.keyboardType,
+    this.errorText,
     this.labelText,
     this.hintText,
     this.resetKey,
@@ -62,6 +64,8 @@ class WgtTextField extends StatefulWidget {
   final String? labelText;
   final String? hintText;
   final List<TextInputFormatter>? inputFormatters;
+  final TextInputType? keyboardType;
+  final String? errorText;
   final UniqueKey? resetKey;
   final Function? onUniqueCheck;
   final Function? onValidate;
@@ -215,6 +219,7 @@ class _WgtTextFieldState extends State<WgtTextField> {
             minLines: 1,
             maxLength: widget.maxLength,
             inputFormatters: widget.inputFormatters,
+            keyboardType: widget.keyboardType,
             onChanged: (value) async {
               setState(() {
                 _uniqueChecked = false;
@@ -307,7 +312,8 @@ class _WgtTextFieldState extends State<WgtTextField> {
                     color: Theme.of(context).hintColor,
                   ),
                   hintText: widget.hintText,
-                  errorText: _errorText.isEmpty ? null : _errorText,
+                  errorText: widget.errorText ??
+                      (_errorText.isEmpty ? null : _errorText),
                   hintStyle: TextStyle(
                     // fontSize: 16,
                     color: Theme.of(context).hintColor.withAlpha(130),

@@ -319,7 +319,7 @@ class PagPdfBillCwP2Gen3 {
       header: _buildHeaderP2,
       // footer: _buildFooter,
       build: (context) => [
-        _getMeterTypeMeterListUsage(),
+        ..._getMeterTypeMeterListUsage(),
         ..._getUsageTrending(),
       ],
     );
@@ -1794,35 +1794,53 @@ class PagPdfBillCwP2Gen3 {
     );
   }
 
-  pw.Widget _getMeterTypeMeterListUsage() {
-    return pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
-      children: [
-        // pw.Text('Meter Type & Usage', style: styleNormal),
-        // pw.SizedBox(height: 5),
-        _getSingluarStat(),
-        if (tenantSingularUsageInfoList.isNotEmpty) ...[
-          pw.SizedBox(height: 5),
-          pw.Align(
-            alignment: pw.Alignment.centerLeft,
-            child: pw.Text(cwMeterReadingRemarks, style: styleTiny),
-          ),
-        ],
+  List<pw.Widget> _getMeterTypeMeterListUsage() {
+    // MultiPage does not generate a header-only meter page when given no widgets.
+    if (tenantSingularUsageInfoList.isEmpty) return [pw.SizedBox()];
+    final slots = tenantSingularUsageInfoList.toList()
+      ..sort((a, b) {
+        for (final key in [
+          'from_timestamp',
+          'to_timestamp',
+          'meter_type',
+          'id',
+        ]) {
+          final result = (a[key]?.toString() ?? '').compareTo(
+            b[key]?.toString() ?? '',
+          );
+          if (result != 0) return result;
+        }
+        return 0;
+      });
+    final manualRows = <List<String>>[];
+    final otherSlots = <Map<String, dynamic>>[];
+    for (final slot in slots) {
+      final rows = cwManualMeterRows(slot);
+      if (rows.isEmpty) {
+        otherSlots.add(slot);
+      } else {
+        manualRows.addAll(rows);
+      }
+    }
+    return [
+      if (manualRows.isNotEmpty) ...[
+        pw.SizedBox(height: 8),
+        cwManualMeterTable(style: styleTiny, rows: manualRows),
       ],
-    );
+      ..._getSingularMeterStats(otherSlots),
+      if (otherSlots.isNotEmpty) ...[
+        pw.SizedBox(height: 5),
+        pw.Align(
+          alignment: pw.Alignment.centerLeft,
+          child: pw.Text(cwMeterReadingRemarks, style: styleTiny),
+        ),
+      ],
+    ];
   }
 
-  pw.Widget _getSingluarStat() {
-    List<pw.Widget> singularStatList = [];
-    // sort by from_timestamp ascending
-    tenantSingularUsageInfoList.sort((a, b) {
-      String fromTimestampA = a['from_timestamp'] ?? '';
-      String fromTimestampB = b['from_timestamp'] ?? '';
-      return fromTimestampA.compareTo(fromTimestampB);
-    });
-
-    for (Map<String, dynamic> singularUsageInfo
-        in tenantSingularUsageInfoList) {
+  List<pw.Widget> _getSingularMeterStats(List<Map<String, dynamic>> slots) {
+    final singularStatList = <pw.Widget>[];
+    for (final singularUsageInfo in slots) {
       List<pw.Widget> typeStatList = [];
       String slotFromTimestampStr = singularUsageInfo['from_timestamp'] ?? '';
       String slotToTimestampStr = singularUsageInfo['to_timestamp'] ?? '';
@@ -1865,13 +1883,7 @@ class PagPdfBillCwP2Gen3 {
       );
     }
 
-    return pw.Column(
-      mainAxisSize: pw.MainAxisSize.min,
-      children: [
-        // verticalSpaceSmall,
-        ...singularStatList,
-      ],
-    );
+    return singularStatList;
   }
 
   pw.Widget _getTypeStat(
@@ -1880,6 +1892,15 @@ class PagPdfBillCwP2Gen3 {
   ) {
     PagMeterType? meterType = PagMeterType.byTag(targetMeterTypeTag);
     assert(meterType != PagMeterType.unknown, 'meterType cannot be unknown');
+
+    final frozen = cwFrozenMeterSection(
+      singularUsageInfo,
+      targetMeterTypeTag,
+      icon: pw.IconData(meterType.iconData.codePoint),
+      normal: styleNormal,
+      tiny: styleTiny,
+    );
+    if (frozen != null) return frozen;
 
     String slotFromTimestampStr = singularUsageInfo['from_timestamp'] ?? '';
     String slotToTimestampStr = singularUsageInfo['to_timestamp'] ?? '';
