@@ -73,6 +73,7 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
+          expect(find.text('Certificates'), category == PagDeviceCat.controller ? findsOneWidget : findsNothing);
           final setter = find.byType(WgtScopeSetter);
           if (category == PagDeviceCat.controller) {
             expect(setter, findsOneWidget);

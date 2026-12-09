@@ -44,6 +44,7 @@ import '../scope/wgt_scope_setter.dart';
 import '../tree/wgt_item_group_tree.dart';
 import '../user/wgt_op_reset_password.dart';
 import '../user/wgt_uesr_role_setter.dart';
+import 'pdm_certificates.dart';
 import 'landlord_logo_picker_options.dart'
     if (dart.library.js_interop) 'landlord_logo_picker_options_web.dart';
 
@@ -1109,6 +1110,22 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
                               child: Column(children: [...getFields()])),
                           getUserRoleSetter(),
                           getUserPasswordReset(),
+                          if (widget.appConfig.portalType == PagPortalType.pagConsole &&
+                              widget.itemKind == PagItemKind.device &&
+                              widget.itemTypeEnum == PagDeviceCat.controller)
+                            Consumer<PagUserProvider>(builder: (context, provider, _) {
+                              final user = provider.currentUser;
+                              final id = int.tryParse(widget.strItemIndex);
+                              if (user?.selectedScope.projectProfile?.name != 'sp_pdm' ||
+                                  id == null || id <= 0 || (user?.loginToken ?? '').isEmpty) {
+                                return const SizedBox.shrink();
+                              }
+                              return PdmCertificates(
+                                key: ValueKey((id, identityHashCode(user), user?.loginToken.hashCode)),
+                                controllerId: id, bearer: user!.loginToken!,
+                                editable: widget.isEditableByAcl,
+                              );
+                            }),
                           getItemScopeSetter(),
                           getItemGroupTree(),
                           getMeterReset(),
