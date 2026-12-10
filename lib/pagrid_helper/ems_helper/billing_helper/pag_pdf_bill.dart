@@ -13,6 +13,7 @@ import '../../../pag_helper/def_helper/dh_device.dart';
 import '../../../pag_helper/def_helper/dh_pag_tenant.dart';
 import '../../../util/string_util.dart';
 import '../../../util/util.dart';
+import 'cw_bill/billing_period_cw.dart';
 import 'cw_bill/invoice_label_cw.dart';
 import 'cw_bill/landlord_logo_cw.dart';
 import 'cw_bill/meter_reading_table.dart';
@@ -684,16 +685,6 @@ class PagPdfBillCwP2 {
     );
   }
 
-  String _getBillingPeriodStr(String fromStr, String toStr) {
-    DateTime billFrom = DateTime.parse(fromStr);
-    // subtract 1 second from billTo to avoid showing next day if billTo is at 00:00:00
-    DateTime billTo = DateTime.parse(toStr)
-        .subtract(const Duration(seconds: 1));
-    String formattedFrom = DateFormat('dd MMM yyyy').format(billFrom);
-    String formattedTo = DateFormat('dd MMM yyyy').format(billTo);
-    return '$formattedFrom - $formattedTo';
-  }
-
   String _getDateStr(String dateTimeStr) {
     DateTime dateTime = DateTime.parse(dateTimeStr);
     String formattedDate = DateFormat('dd MMM yyyy').format(dateTime);
@@ -719,7 +710,7 @@ class PagPdfBillCwP2 {
                 style: styleNormal.copyWith(fontWeight: pw.FontWeight.bold),
               ),
               pw.Text(
-                _getBillingPeriodStr(
+                cwBillingPeriod(
                   strFrom,
                   strEffectiveTo.isEmpty ? strTo : strEffectiveTo,
                 ),
@@ -957,8 +948,11 @@ class PagPdfBillCwP2 {
     for (Map<String, dynamic> singularUsageInfo in typeSingularUsageInfoList) {
       String slotFromTimestampStr = singularUsageInfo['from_timestamp'] ?? '';
       String slotToTimestampStr = singularUsageInfo['to_timestamp'] ?? '';
-      String slotStr =
-          '  ${_getBillingPeriodStr(slotFromTimestampStr, slotToTimestampStr)}';
+      final slotPeriod = cwBillingPeriod(
+        slotFromTimestampStr,
+        slotToTimestampStr,
+        effectiveEnd: typeKey == 'E' ? strEffectiveTo : '',
+      );
       pw.Widget singularStat = pw.Container(
         width: 500,
         decoration: pw.BoxDecoration(
@@ -974,7 +968,7 @@ class PagPdfBillCwP2 {
               mainAxisAlignment: pw.MainAxisAlignment.start,
               children: [
                 pw.Text(
-                  slotStr,
+                  '  $slotPeriod',
                   style: styleSmall.copyWith(fontWeight: pw.FontWeight.bold),
                 ),
               ],
