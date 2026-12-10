@@ -1349,6 +1349,26 @@ class _WgtScopeSetterState extends State<WgtScopeSetter> {
     );
   }
 
+  Future<void> _clearDeviceLocation() async {
+    setState(() => _savingDeviceLocation = true);
+    try {
+      final result = await widget.onScopeSet?.call(null);
+      if (!mounted || result == null || result['error'] != null) return;
+      setState(() {
+        _selectedSiteGroupProfile = null;
+        _selectedSiteProfile = null;
+        _selectedBuildingProfile = null;
+        _selectedLocationGroupProfile = null;
+        _selectedLocation = null;
+        _updateOriginalScope();
+        _isEditing = false;
+        _isModified = false;
+      });
+    } finally {
+      if (mounted) setState(() => _savingDeviceLocation = false);
+    }
+  }
+
   Widget getControl({String errorText = ''}) {
     final bool isChanged =
         _selectedSiteGroupProfile != originalSiteGroupProfile ||
@@ -1439,6 +1459,11 @@ class _WgtScopeSetterState extends State<WgtScopeSetter> {
                     )
                   : Container(),
             ),
+            if (widget.editSavedDeviceLocation && widget.isEditable && _isEditing && originalLocation != null)
+              TextButton(
+                onPressed: _savingDeviceLocation ? null : _clearDeviceLocation,
+                child: const Text('Clear location'),
+              ),
             if (widget.allowProjectScope) getProjectScopeSelector(),
             Expanded(child: Container()),
             if (_showCommitted ?? false)

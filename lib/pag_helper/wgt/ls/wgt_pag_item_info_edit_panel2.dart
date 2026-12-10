@@ -160,7 +160,7 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
     return total;
   }
 
-  Future<List<Map<String, dynamic>>> _updateProfile(String key, String value,
+  Future<List<Map<String, dynamic>>> _updateProfile(String key, String? value,
       {String? oldVal, String? scopeProfileIdColName}) async {
     try {
       Map<String, dynamic> opItem = {
@@ -496,6 +496,7 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
     try {
       final result = await ex(
         endpoint: PagUrlBase.eptDeleteScope,
+        user: _loggedInUser,
         crudType: 'delete',
         opStr: 'delete ${scopeType.label.toLowerCase()} scope',
         appConfig: widget.appConfig,
@@ -1642,11 +1643,11 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
                 ? widget.itemTypeEnum
                 : null,
             onScopeSet: (dynamic profile) async {
-              if (profile == null) {
+              if (profile == null && !isPdmDevice) {
                 dev.log('Profile is null');
                 return {};
               }
-              String scopeIdColName = '';
+              String scopeIdColName = isPdmDevice ? 'location_id' : '';
               if (profile is MdlPagSiteGroupProfile) {
                 scopeIdColName = 'site_group_id';
                 // widget.onScopeTreeUpdate?.call();
@@ -1670,7 +1671,7 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
               final refreshController = widget.onLocationUpdated ?? widget.onUpdate;
               List<Map<String, dynamic>> result = await _updateProfile(
                 isFlexiScope ? 'scope_id' : scopeIdColName,
-                profile.id.toString(),
+                profile?.id?.toString(),
                 scopeProfileIdColName: scopeIdColName,
               );
               Map<String, dynamic> resultMap = result[0];

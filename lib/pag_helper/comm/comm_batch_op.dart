@@ -151,7 +151,7 @@ Future<dynamic> doBatchOp(
     headers: headers,
     body: jsonEncode(MdlPagSvcQuery(svcClaim, queryMap).toJson()),
   );
-  final tenantOp =
+  final tenantOp = queryMap['scope']?['project_name'] == 'sp_pdm' ||
       queryMap['op_name'].toString().contains('Tenant') ||
       queryMap['op_name'].toString().contains('MeterGroup');
   final response = tenantOp

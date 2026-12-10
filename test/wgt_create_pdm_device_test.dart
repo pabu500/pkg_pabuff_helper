@@ -23,13 +23,14 @@ void main() {
     (PagDeviceCat.controller, 'mac', 'MAC', '02:00:00:00:00:01', false),
     (PagDeviceCat.controller, 'mac', 'MAC', '02:00:00:00:00:01', true),
     (PagDeviceCat.daq, 'serial', 'DAQ S/N', 'DAQ-1', false),
-    (PagDeviceCat.sensor, 'backend_sensor_id', 'S/N', '12345678', false),
+    (PagDeviceCat.sensor, 'backend_sensor_id', 'Backend Sensor ID', '12345678', false),
   ]) {
     testWidgets(
       '${category.label} create validates, clears and submits the current fields (pick location: $pickLocation)',
       (tester) async {
         final fixture = ScopeFixture();
-        final user = MdlPagUser(id: 1, username: 'tester');
+        final claims = base64Url.encode(utf8.encode(jsonEncode({'sub': 'tester'})));
+        final user = MdlPagUser(id: 1, username: 'tester')..loginToken = 'fixture.$claims.mock';
         user.selectedScope.projectProfile = MdlPagProjectProfile(
           id: 1,
           name: 'sp_pdm',

@@ -44,7 +44,10 @@ Future<dynamic> ex({
   svcClaim.svcName = PagSvcType.oresvc2.name;
   svcClaim.endpoint = endpoint;
 
-  final tenantWrite =
+  final pdmWrite = queryMap['scope']?['project_name'] == 'sp_pdm' &&
+      const {PagUrlBase.eptDeleteScope, PagUrlBase.eptUpdateItemLcStatus,
+        PagUrlBase.eptAmCommsUpdateDeviceLinkage, PagUrlBase.eptDeleteItem}.contains(endpoint);
+  final tenantWrite = pdmWrite ||
       (endpoint == PagUrlBase.eptDeleteItem &&
           queryMap['item_kind'] == 'tenant') ||
       const {

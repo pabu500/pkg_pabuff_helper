@@ -2317,6 +2317,10 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
     }
 
     if (!isCreatableByAcl) {
+      if (loggedInUser?.selectedScope.projectProfile?.name == 'sp_pdm' &&
+          (widget.itemKind == PagItemKind.device || widget.itemKind == PagItemKind.scope)) {
+        return const SizedBox.shrink();
+      }
       return IconButton(
         tooltip: 'No create access',
         onPressed: null,

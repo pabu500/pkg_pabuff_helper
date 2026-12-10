@@ -1,3 +1,4 @@
+import 'comm_tenant_auth.dart';
 import 'dart:convert';
 import 'dart:developer' as dev;
 
@@ -18,21 +19,13 @@ Future<dynamic> doPagCreateScope(
   svcClaim.svcName = PagSvcType.oresvc2.name;
   svcClaim.endpoint = PagUrlBase.eptCreateScope;
 
-  String svcToken = '';
-  // try {
-  //   svcToken = await svcGate(svcClaim /*, queryByUser*/);
-  // } catch (err) {
-  //   throw Exception(err);
-  // }
+  final headers = await amWriteHeaders(queryMap, svcClaim, user: loggedInUser);
 
   try {
     final response = await http.post(
       Uri.parse(PagUrlController(loggedInUser, appConfig)
           .getUrl(PagSvcType.oresvc2, svcClaim.endpoint!)),
-      headers: <String, String>{
-        'Content-Type': 'application/json; charset=UTF-8',
-        'Authorization': 'Bearer $svcToken',
-      },
+      headers: headers,
       body: jsonEncode(MdlPagSvcQuery(svcClaim, queryMap).toJson()),
     );
 

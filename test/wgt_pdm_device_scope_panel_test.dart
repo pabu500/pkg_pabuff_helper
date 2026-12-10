@@ -99,6 +99,14 @@ void main() {
               find.byType(WgtInputDropdown),
             );
             expect(saved.initialValue?['value'], reject ? '5' : '6');
+            if (!reject) {
+              await tester.tap(find.byIcon(Icons.edit));
+              await tester.pumpAndSettle();
+              await tester.tap(find.text('Clear location'));
+              await tester.pumpAndSettle();
+              expect(updates, 2);
+              expect(tester.widget<WgtInputDropdown>(find.byType(WgtInputDropdown)).initialValue, isNull);
+            }
           } else {
             expect(setter, findsNothing);
           }
@@ -127,7 +135,8 @@ void main() {
           );
           final query = jsonDecode(request.body)['request'];
           expect(query['update_key_str'], 'location_id');
-          expect(query['op_list'].single['location_id'], '6');
+          expect(query['op_list'].single.containsKey('location_id'), isTrue);
+          expect(query['op_list'].single['location_id'], updates == 0 ? '6' : null);
           expect(query['op_list'].single['id'], '42');
           return http.Response(
             jsonEncode({

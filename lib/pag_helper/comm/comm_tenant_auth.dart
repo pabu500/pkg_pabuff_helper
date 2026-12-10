@@ -32,6 +32,17 @@ Map<String, dynamic> loginTokenClaims(String? token) {
   }
 }
 
+Future<Map<String, String>> amWriteHeaders(
+  Map<String, dynamic> query,
+  MdlPagSvcClaim claim, {
+  MdlPagUser? user,
+}) async {
+  if (query['scope']?['project_name'] == 'sp_pdm') {
+    return tenantOperationHeaders(claim, user: user);
+  }
+  return {'Content-Type': 'application/json; charset=UTF-8', 'Authorization': 'Bearer '};
+}
+
 /// Checks the credential selected for this request. Renewal is owned by the console.
 Future<Map<String, String>> tenantOperationHeaders(
   MdlPagSvcClaim claim, {

@@ -51,7 +51,7 @@ const pdmDeviceIdentityKeys = {
 const pdmLinkSearchKeys = {
   PagDeviceCat.controller: 'mac',
   PagDeviceCat.daq: 'mac',
-  PagDeviceCat.sensor: 'backend_sensor_id',
+  PagDeviceCat.sensor: 'sn',
 };
 
 enum PagMeterType {
