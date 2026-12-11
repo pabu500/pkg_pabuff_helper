@@ -1,3 +1,4 @@
+import 'bill_collection_start.dart';
 import 'bill_payment_hold_controller.dart';
 import 'wgt_payment_hold_override.dart';
 import 'package:buff_helper/pag_helper/def_helper/dh_pag_tenant.dart';
@@ -482,6 +483,7 @@ class _WgtCreatePagCompositeBill2State
                   hint: 'Select tenant for billing',
                   additionalQuery: const {
                     'get_initial_balance_payment_info': 'true',
+                    'get_collection_periods': 'true',
                   },
                   onSearching: () {
                     if (_hasManualPeriods && !_generatingBill) {
@@ -1427,7 +1429,7 @@ class _WgtCreatePagCompositeBill2State
   }
 
   Widget getCollectionEndDate() {
-    if (!_singularBillListOK) {
+    if (!_singularBillListOK || _billDate == null) {
       return Container();
     }
 
@@ -1493,12 +1495,7 @@ class _WgtCreatePagCompositeBill2State
                     onDateChanged: (DateTime selectedDate) {
                       setState(() {
                         _collectionEndDate = selectedDate;
-                        _collectionStartDate = DateTime(
-                            _collectionEndDate!.year,
-                            _collectionEndDate!.month - 1,
-                            _collectionEndDate!.day + 1
-                            // _collectionEndDate!.day
-                            );
+                        _collectionStartDate = _defaultCollectionStart();
                         _useCustomCollectionStartDate = false;
                         _timePickerKeyCollectionStartDate = UniqueKey();
                         _checkCollectionDateOk();
@@ -1511,6 +1508,12 @@ class _WgtCreatePagCompositeBill2State
     );
   }
 
+  DateTime _defaultCollectionStart() => defaultBillCollectionStart(
+        _collectionEndDate!,
+        _billDate!,
+        _tenentInfoList.first['collection_periods'] ?? const [],
+      );
+
   Widget getCollectionStartDate() {
     if (!_singularBillListOK) {
       return Container();
@@ -1519,11 +1522,8 @@ class _WgtCreatePagCompositeBill2State
       return Container();
     }
 
-    // previous month
-    // DateTime defualtCollectionStartDate = DateTime(_collectionEndDate!.year,
-    //     _collectionEndDate!.month - 1, _collectionEndDate!.day + 1);
-    DateTime? leftMostDate =
-        _collectionEndDate?.subtract(const Duration(days: 55));
+    final defaultStart = _defaultCollectionStart();
+    final firstDate = _collectionEndDate!.subtract(const Duration(days: 55));
 
     return Column(
       children: [
@@ -1536,6 +1536,12 @@ class _WgtCreatePagCompositeBill2State
               onChanged: (bool? value) {
                 setState(() {
                   _useCustomCollectionStartDate = value ?? false;
+                  _collectionStartDate = _useCustomCollectionStartDate &&
+                          defaultStart.isAfter(_collectionEndDate!)
+                      ? null
+                      : defaultStart;
+                  _timePickerKeyCollectionStartDate = UniqueKey();
+                  _checkCollectionDateOk();
                 });
               },
             ),
@@ -1565,10 +1571,9 @@ class _WgtCreatePagCompositeBill2State
               key: _timePickerKeyCollectionStartDate,
               labelFontSize: 15,
               enabled: _useCustomCollectionStartDate,
-              defaultFirstDate: leftMostDate,
-              defaultLastDate:
-                  _collectionEndDate!.subtract(const Duration(days: 1)),
-              initialDate: _collectionStartDate, //defualtCollectionStartDate,
+              defaultFirstDate: defaultStart.isBefore(firstDate) ? defaultStart : firstDate,
+              defaultLastDate: _collectionEndDate,
+              initialDate: _collectionStartDate,
               timeZone: widget.loggedInUser.selectedScope.getProjectTimezone(),
               label: 'Set Collection Start Date',
               onDateChanged: (DateTime selectedDate) {
@@ -1577,6 +1582,10 @@ class _WgtCreatePagCompositeBill2State
                   _checkCollectionDateOk();
                 });
               },
+              onDateCleared: () => setState(() {
+                _collectionStartDate = null;
+                _checkCollectionDateOk();
+              }),
             ),
           ],
         ),
