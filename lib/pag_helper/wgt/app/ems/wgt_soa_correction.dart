@@ -1180,6 +1180,9 @@ class _SoaEntrySummary extends StatelessWidget {
         .where((type) => type.value == entryValue || type.tag == entryValue)
         .firstOrNull;
     final type = switch (entry['entry_type']?.toString()) {
+      'payment'
+          when paymentSoaTypeFor(entry) == PaymentSoaType.creditAdjustment =>
+        PaymentSoaType.creditAdjustment.label,
       'payment' => 'Payment',
       'bill' => 'Bill',
       'pya' || 'payment_apply' => 'Payment Apply',

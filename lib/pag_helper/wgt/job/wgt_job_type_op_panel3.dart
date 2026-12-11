@@ -86,6 +86,7 @@ class _WgtJobTypeOpPanel3State extends State<WgtJobTypeOpPanel3> {
   UniqueKey? _date2PickerKey;
 
   DateTime? _selectedDate3;
+  String _giroBalanceCutoff = '';
   bool _useCustomCollectionStartDate = false;
   UniqueKey? _timePickerKeyCollectionStartDate;
 
@@ -144,6 +145,10 @@ class _WgtJobTypeOpPanel3State extends State<WgtJobTypeOpPanel3> {
         'selected_timestamp_3': _selectedDate3?.toIso8601String(),
         'from_timestamp': _selectedFromDate?.toIso8601String(),
         'to_timestamp': toTimestamp?.toIso8601String(),
+        if ((widget.jobTaskType == 'giro-file' ||
+                widget.jobTaskType == 'giro-collection-report') &&
+            _giroBalanceCutoff.isNotEmpty)
+          'balance_cutoff_timestamp': _giroBalanceCutoff,
         if (widget.jobTaskType == 'reading-report')
           'meter_type_list': List<String>.of(_selectedMeterTypeList),
         'target_lc_status': _selectedLcStatusStr,
@@ -246,9 +251,13 @@ class _WgtJobTypeOpPanel3State extends State<WgtJobTypeOpPanel3> {
         return ok;
       case 'giro-file':
         return _selectedScopeProfile?.siteGroupProfile != null &&
-            _selectedDate1 != null;
-      case 'billing-report':
+            _selectedDate1 != null &&
+            _isGiroBalanceCutoffValid;
       case 'giro-collection-report':
+        return _selectedFromDate != null &&
+            _selectedToDate != null &&
+            _isGiroBalanceCutoffValid;
+      case 'billing-report':
         return _selectedFromDate != null && _selectedToDate != null;
       case 'bill-lc-status-update':
         if (_isOption1) {
@@ -875,6 +884,38 @@ class _WgtJobTypeOpPanel3State extends State<WgtJobTypeOpPanel3> {
     );
   }
 
+  bool get _isGiroBalanceCutoffValid {
+    final cutoff = _giroBalanceCutoff;
+    if (cutoff.isEmpty) return true;
+    if (!RegExp(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?$')
+        .hasMatch(cutoff)) {
+      return false;
+    }
+    // Validate the calendar fields without applying the browser's time zone.
+    final parsed = DateTime.tryParse('${cutoff}Z');
+    return parsed != null &&
+        parsed.toIso8601String().startsWith(cutoff.split('.').first);
+  }
+
+  Widget _giroBalanceCutoffField(String helperText) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: TextField(
+        key: const ValueKey('giro-balance-cutoff'),
+        decoration: InputDecoration(
+          labelText: 'SOA Balance Cutoff (optional)',
+          hintText: '2026-12-11T14:30:00',
+          helperText: helperText,
+          helperMaxLines: 2,
+          errorText: _isGiroBalanceCutoffValid
+              ? null
+              : 'Enter a local timestamp such as 2026-12-11T14:30:00.',
+        ),
+        onChanged: (value) => setState(() => _giroBalanceCutoff = value.trim()),
+      ),
+    );
+  }
+
   Widget getGiroFileOptions() {
     return Column(
       children: [
@@ -907,6 +948,10 @@ class _WgtJobTypeOpPanel3State extends State<WgtJobTypeOpPanel3> {
               },
             ),
           ],
+        ),
+        _giroBalanceCutoffField(
+          'Paste the cutoff from the GIRO Collection Report to reconcile. '
+          'Blank uses job start time.',
         ),
       ],
     );
@@ -949,6 +994,10 @@ class _WgtJobTypeOpPanel3State extends State<WgtJobTypeOpPanel3> {
             horizontalSpaceSmall,
             getTimeRangePicker(forceMonthly: true),
           ],
+        ),
+        _giroBalanceCutoffField(
+          'Use the same cutoff and scope as the bank file. '
+          'If blank, use the report’s printed cutoff for the file.',
         ),
       ],
     );

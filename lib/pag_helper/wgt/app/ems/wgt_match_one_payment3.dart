@@ -74,6 +74,10 @@ class _WgtMatchOnePayment3State extends State<WgtMatchOnePayment3> {
   final List<Map<String, dynamic>> _billList = [];
   late PagPaymentLcStatus _lcStatusDisplay;
   UniqueKey? _lcStatusOpsKey;
+  PaymentSoaType? _fetchedPaymentType;
+  PaymentSoaType get _paymentType =>
+      _fetchedPaymentType ?? paymentSoaTypeFor(_paymentInfo);
+
   late final Map<String, dynamic> _paymentInfo =
       widget.paymentMatchingInfo ?? {};
   late final double? _paymentAmount = double.tryParse(
@@ -178,6 +182,10 @@ class _WgtMatchOnePayment3State extends State<WgtMatchOnePayment3> {
       final paymentInfo = result['payment_info'];
       if (paymentInfo == null) {
         throw Exception("No payment info found in the response");
+      }
+
+      if (paymentInfo is Map && paymentInfo['soa_type'] != null) {
+        _fetchedPaymentType = paymentSoaTypeFor(paymentInfo);
       }
 
       final billList = result['bill_list'] ?? [];
@@ -710,7 +718,12 @@ class _WgtMatchOnePayment3State extends State<WgtMatchOnePayment3> {
                       children: [
                         getPaymentLcStatusTagWidget(context, lcStatus),
                         horizontalSpaceSmall,
-                        Text('Payment: ', style: mainLabelStyle),
+                        Text(
+                          _paymentType == PaymentSoaType.creditAdjustment
+                              ? '${_paymentType.label}: '
+                              : 'Payment: ',
+                          style: mainLabelStyle,
+                        ),
                         Text(
                           _paymentAmount != null
                               ? _paymentAmount.toStringAsFixed(2)
@@ -1339,7 +1352,7 @@ class _WgtMatchOnePayment3State extends State<WgtMatchOnePayment3> {
       reason: _holdOverrideReason, onRetry: _fetchHoldAccess,
       onChanged: (value) => setState(() => _keepEarlierUnapplied = value),
       label: 'Keep earlier payments unapplied',
-      description: 'Use only when earlier released payments still have unapplied amounts.',
+      description: 'Use only when an earlier receipt or credit adjustment still has an unapplied amount.',
       warning: 'Earlier released payments with unapplied amounts will stay unapplied. '
           'If older bills remain unpaid, generating the next bill needs a separate override.',
       reasonHint: 'Explain why earlier payments are kept unapplied.',

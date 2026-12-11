@@ -43,6 +43,7 @@ import '../../def_helper/dh_acl.dart';
 import '../../def_helper/dh_meter_group.dart';
 import '../../def_helper/dh_page_route.dart';
 import '../../def_helper/dh_pag_acl.dart';
+import '../../def_helper/dh_pag_finance.dart';
 import '../../def_helper/dh_pag_org.dart';
 import '../../model/mdl_pag_app_config.dart';
 import '../app/am/wgt_am_meter_group_assignment2.dart';
@@ -363,6 +364,19 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
         }
 
         for (MdlPagListController listController in _listControllerList) {
+          if (widget.itemKind == PagItemKind.finance &&
+              widget.itemTypeEnum == PagFinanceType.payment) {
+            for (final column in listController.listColControllerList) {
+              if (column.colKey != 'soa_type') continue;
+              final options = [...?column.valueList];
+              for (final type in PaymentSoaType.values) {
+                if (options.every((option) => option['value'] != type.value)) {
+                  options.add({'value': type.value, 'label': type.label});
+                }
+              }
+              column.valueList = options;
+            }
+          }
           _addPagAppContextColumns(listController);
         }
         // _addPagAppContextColumns();

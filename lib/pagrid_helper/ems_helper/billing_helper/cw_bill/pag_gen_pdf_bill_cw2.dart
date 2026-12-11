@@ -1,5 +1,8 @@
 import 'dart:typed_data';
 import 'package:buff_helper/pagrid_helper/ems_helper/billing_helper/pag_pdf_bill2.dart';
+
+import '../bill_credit_adjustments.dart';
+
 import 'package:buff_helper/pkg_buff_helper.dart';
 import 'package:pdf/pdf.dart';
 
@@ -47,6 +50,9 @@ Future<Uint8List> generatePagInvoice2(
     totalAmount: calcedBillInfoRl['totalAmount'] ?? 0.0,
     interestInfo: calcedBillInfoRl['interestInfo'] ?? {},
     cycleTotalAmount: calcedBillInfoRl['cycleTotalAmount'] ?? 0.0,
+    creditAdjustments:
+        calcedBillInfoRl['creditAdjustments'] as BillCreditAdjustments? ??
+        const BillCreditAdjustments(),
     payableAmount: calcedBillInfoRl['payableAmount'] ?? 0.0,
     typeRateE: calcedBillInfoRl['typeRateE'],
     typeRateW: calcedBillInfoRl['typeRateW'],

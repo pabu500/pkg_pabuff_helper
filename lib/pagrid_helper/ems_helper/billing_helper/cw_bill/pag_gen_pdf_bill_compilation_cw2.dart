@@ -5,6 +5,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../../../../pag_helper/model/mdl_pag_project_profile.dart';
+import '../bill_credit_adjustments.dart';
 import '../billing_helper2.dart';
 
 Future<Uint8List> generatePagInvoiceCompilation2(
@@ -60,6 +61,9 @@ Future<Uint8List> generatePagInvoiceCompilation2(
       totalAmount: calcedBillInfoRl['totalAmount'] ?? 0.0,
       interestInfo: calcedBillInfoRl['interestInfo'] ?? {},
       cycleTotalAmount: calcedBillInfoRl['cycleTotalAmount'] ?? 0.0,
+      creditAdjustments:
+          calcedBillInfoRl['creditAdjustments'] as BillCreditAdjustments? ??
+          const BillCreditAdjustments(),
       payableAmount: calcedBillInfoRl['payableAmount'] ?? 0.0,
       typeRateE: calcedBillInfoRl['typeRateE'],
       typeRateW: calcedBillInfoRl['typeRateW'],

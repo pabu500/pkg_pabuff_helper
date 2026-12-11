@@ -460,8 +460,11 @@ class _WgtCardListState extends State<WgtCardList> {
       PagPortalType portalType = PagPortalType.byValue(tagText);
       tagLabel = portalType.tag;
       tagColor = portalType.color;
-    } else if (configItem['col_key'] == 'soa_type') {
-      PaymentSoaType soaType = PaymentSoaType.byValue(tagText);
+    } else if (configItem['col_key'] == 'soa_type' ||
+        configItem['col_key'] == 'payment_soa_type') {
+      final soaType = PaymentSoaType.byValue(tagText);
+      if (soaType == PaymentSoaType.creditAdjustment)
+        tagTooltip = soaType.label;
       tagLabel = soaType.tag;
       tagColor = soaType.color.withAlpha(130);
     } else if (configItem['col_key'] == 'lc_status') {
@@ -515,17 +518,29 @@ class _WgtCardListState extends State<WgtCardList> {
         }
       }
     } else if (configItem['col_key'] == 'entry_type') {
-      PagSoaEntryType entryType = PagSoaEntryType.byValue(tagText);
-      tagLabel = entryType.tag;
-      tagColor = entryType.color;
+      final entryType = PagSoaEntryType.byValue(tagText);
+      final credit = PaymentSoaType.creditAdjustment;
+      final isCredit =
+          entryType == PagSoaEntryType.payment &&
+          paymentSoaTypeFor(row) == credit;
+      tagLabel = isCredit ? credit.tag : entryType.tag;
+      tagColor = isCredit ? credit.color : entryType.color;
+      if (isCredit) tagTooltip = credit.label;
     } else if (configItem['col_key'] == 'comm_type') {
       PagMeterCommType commType = PagMeterCommType.byValue(tagText);
       tagLabel = commType.tag;
       tagColor = commType.color.withAlpha(130);
     } else if (configItem['col_key'] == 'payment_method') {
-      PagPaymentMethod paymentMethod = PagPaymentMethod.byValue(tagText);
-      tagLabel = paymentMethod.tag;
-      tagColor = paymentMethod.color.withAlpha(130);
+      final credit = PaymentSoaType.creditAdjustment;
+      if (tagText == credit.value) {
+        tagLabel = credit.tag;
+        tagColor = credit.color.withAlpha(130);
+        tagTooltip = '${credit.label} (non-cash)';
+      } else {
+        final paymentMethod = PagPaymentMethod.byValue(tagText);
+        tagLabel = paymentMethod.tag;
+        tagColor = paymentMethod.color.withAlpha(130);
+      }
     } else {
       tagLabel = tagText;
     }

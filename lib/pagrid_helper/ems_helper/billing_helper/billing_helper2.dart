@@ -1,3 +1,4 @@
+import 'bill_credit_adjustments.dart';
 import 'cw_bill/principal_address_cw.dart';
 import 'bill_usage_trending.dart';
 import '../../../util/date_time_util.dart';
@@ -41,12 +42,11 @@ Map<String, dynamic> prepCalcedBillInfoRl2(Map<String, dynamic> billInfo) {
   double? billedPrincipalAmount =
       double.tryParse(strBilledPrincipalAmount) ?? 0.0;
 
-  final strBilledCycleTotalAmount = billInfo['billed_cycle_total_amount'] ?? '';
-  double? billedCycleTotalAmount =
-      double.tryParse(strBilledCycleTotalAmount) ?? 0.0;
-
-  final strBilledPayableAmount = billInfo['billed_payable_amount'] ?? '';
-  double? billedPayableAmount = double.tryParse(strBilledPayableAmount) ?? 0.0;
+  final creditAdjustments = BillCreditAdjustments.fromBill(billInfo);
+  final billedCycleTotalAmount =
+      _billValueToDouble(billInfo['billed_cycle_total_amount']) ?? 0.0;
+  final billedPayableAmount =
+      _billValueToDouble(billInfo['billed_payable_amount']) ?? 0.0;
 
   final strBilledGstAmount = billInfo['billed_gst_amount'] ?? '';
   double billedGstAmount = 0.0;
@@ -229,7 +229,8 @@ Map<String, dynamic> prepCalcedBillInfoRl2(Map<String, dynamic> billInfo) {
     'gstAmount': compositeUsageCalcRl.billedGstAmount,
     'totalAmount': compositeUsageCalcRl.totalCost,
     'interestInfo': interestInfo,
-    'cycleTotalAmount': compositeUsageCalcRl.cycleTotalAmount,
+    'cycleTotalAmount': creditAdjustments.netOfCredits(billedCycleTotalAmount),
+    'creditAdjustments': creditAdjustments,
     'payableAmount': compositeUsageCalcRl.payableAmount,
     'typeRateE': compositeUsageCalcRl.getTypeUsage('E')?.rate,
     'typeRateW': compositeUsageCalcRl.getTypeUsage('W')?.rate,

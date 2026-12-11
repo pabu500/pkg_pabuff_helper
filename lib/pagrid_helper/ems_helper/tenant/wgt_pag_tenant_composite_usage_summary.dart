@@ -344,6 +344,9 @@ class _WgtPagTenantCompositeUsageSummaryState
                   widget.strCollectionStartDateTimestamp,
                   widget.strCollectionEndDateTimestamp,
                   widget.interestInfo,
+                  gen3Bill: widget.compositeUsageCalc2 != null
+                      ? widget.billInfo
+                      : null,
                   width: statWidth,
                   footer: widget.totalsFooter,
                   showInterestDetail: _showInterestDetail,

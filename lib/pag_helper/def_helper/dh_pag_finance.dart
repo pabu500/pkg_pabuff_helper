@@ -128,8 +128,17 @@ Widget getPaymentLcStatusTagWidget(
 enum PaymentSoaType {
   normal('normal', 'normal', 'nm', Colors.green),
   initialBalance(
-      'initial_balance', 'initial_balance', 'ini', Colors.deepOrangeAccent),
-  ;
+    'initial_balance',
+    'initial_balance',
+    'ini',
+    Colors.deepOrangeAccent,
+  ),
+  creditAdjustment(
+    'credit_adjustment',
+    'Credit Adjustment',
+    'cadj',
+    Colors.indigo,
+  );
 
   const PaymentSoaType(this.value, this.label, this.tag, this.color);
 
@@ -146,6 +155,15 @@ enum PaymentSoaType {
       ) ??
       normal;
 }
+
+PaymentSoaType paymentSoaTypeFor(Map<dynamic, dynamic> payment) =>
+    PaymentSoaType.byValue(
+      (payment['payment_soa_type'] ??
+              payment['soa_type'] ??
+              payment['payment_type'] ??
+              payment['payment_method'])
+          ?.toString(),
+    );
 
 Widget getPaymentSoaTypeTagWidget(
   BuildContext ctx,
@@ -257,13 +275,13 @@ enum PagPaymentOpType {
 }
 
 String? soaTypeValidator(String? value) {
-  // only 'normal' or 'initial_balance' allowed
-  if (value == null || value.isEmpty) {
+  if (value == null || value.trim().isEmpty) {
     return 'Type is required';
   }
-  final allowedTypes = ['normal', 'initial_balance'];
-  if (!allowedTypes.contains(value.toLowerCase())) {
-    return 'Invalid type, allowed: normal, initial_balance';
+  if (!PaymentSoaType.values.any(
+    (type) => type.value == value.trim().toLowerCase(),
+  )) {
+    return 'Invalid type, allowed: normal, initial_balance, credit_adjustment';
   }
   return null;
 }
@@ -280,13 +298,32 @@ String? validatePaymentLcStatus(String value) {
 }
 
 String? paymentMethodValidator(String? value) {
-  // only 'giro' or 'non-giro' allowed
   if (value == null || value.isEmpty) {
     return 'Payment method is required';
   }
-  final allowedTypes = ['giro', 'non_giro'];
-  if (!allowedTypes.contains(value.toLowerCase())) {
-    return 'Invalid payment method, allowed: giro, non_giro';
+  final allowedTypes = [
+    'giro',
+    'non_giro',
+    PaymentSoaType.creditAdjustment.value,
+  ];
+  if (!allowedTypes.contains(value.trim().toLowerCase())) {
+    return 'Invalid payment method, allowed: giro, non_giro, credit_adjustment';
+  }
+  return null;
+}
+
+String? validateCreditAdjustmentAmount(String value) {
+  final amount = double.tryParse(value.trim());
+  if (amount == null || !amount.isFinite || amount <= 0) {
+    return 'Credit adjustment amount must be positive';
+  }
+  return validatePaymentAmount(value.trim());
+}
+
+String? validateCreditAdjustmentRemark(String value) {
+  if (value.trim().isEmpty) return 'Credit adjustment remark is required';
+  if (value.runes.length > 255) {
+    return 'Credit adjustment remark must be at most 255 characters';
   }
   return null;
 }
@@ -537,6 +574,8 @@ String? Function(String) getPaymentValidator(String key,
       return getValidator(dateValidator, isValueRequired);
     case 'amount':
       return getValidator(validatePaymentAmount, isValueRequired);
+    case 'payment_method':
+      return getValidator(paymentMethodValidator, isValueRequired);
     case 'remark':
       return getValidator(validatePaymentRemark, isValueRequired);
     default:
@@ -558,6 +597,7 @@ String? Function(String) getPaymentApplyValidator(String key,
       return getValidator(validateTenantLabel, isValueRequired);
     case 'payment_id':
       return getValidator(validateItemId, isValueRequired);
+    case 'payment_soa_type':
     case 'soa_type':
       return getValidator(soaTypeValidator, isValueRequired);
     case 'payment_lc_status':

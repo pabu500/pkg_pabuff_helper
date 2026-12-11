@@ -227,6 +227,9 @@ class _WgtPagTenantCompositeUsageSummaryRlState
                   widget.collectionStartDateTimestampStr,
                   widget.collectionEndDateTimestampStr,
                   widget.interestInfo,
+                  gen3Bill: widget.compositeUsageCalcRl2 != null
+                      ? widget.billInfo
+                      : null,
                   footer: widget.totalsFooter,
                   showInterestDetail: _showInterestDetail,
                   onCheckInterestDetail: () {

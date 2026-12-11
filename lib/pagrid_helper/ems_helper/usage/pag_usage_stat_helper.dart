@@ -1,3 +1,5 @@
+import '../billing_helper/bill_credit_adjustments.dart';
+
 import 'package:buff_helper/pagrid_helper/ems_helper/usage/usage_stat_helper.dart';
 import 'package:buff_helper/pkg_buff_helper.dart';
 import 'package:material_ui/material_ui.dart';
@@ -769,31 +771,51 @@ Widget getPagTypeUsageNet(
 // }
 
 Widget getPagTotal(
-    BuildContext context,
-    MdlPagUser? loggedInUser,
-    MdlPagAppConfig? appConfig,
-    String? strBillingRecId,
-    String genType,
-    PagBillingLcStatus billLcStatus,
-    double? totalUsageCost,
-    double gst,
-    double? subTotalAmt,
-    double? gstAmt,
-    // double? totalAmt,
-    double? principalAmt,
-    double? cycleTotalAmt,
-    double? payableAmt,
-    String tenantType,
-    List<Map<String, dynamic>>? lineItems,
-    List<Map<String, dynamic>>? bciInfoList,
-    Map<String, dynamic>? miniSoaInfo,
-    String strCollectionStartDateTimestamp,
-    String strCollectionEndDateTimestamp,
-    Map<String, dynamic> interestInfo,
-    {Function? onCheckInterestDetail,
-    bool showInterestDetail = false,
-    Widget? footer,
-    double width = 750.0}) {
+  BuildContext context,
+  MdlPagUser? loggedInUser,
+  MdlPagAppConfig? appConfig,
+  String? strBillingRecId,
+  String genType,
+  PagBillingLcStatus billLcStatus,
+  double? totalUsageCost,
+  double gst,
+  double? subTotalAmt,
+  double? gstAmt,
+  // double? totalAmt,
+  double? principalAmt,
+  double? cycleTotalAmt,
+  double? payableAmt,
+  String tenantType,
+  List<Map<String, dynamic>>? lineItems,
+  List<Map<String, dynamic>>? bciInfoList,
+  Map<String, dynamic>? miniSoaInfo,
+  String strCollectionStartDateTimestamp,
+  String strCollectionEndDateTimestamp,
+  Map<String, dynamic> interestInfo, {
+  Map<String, dynamic>? gen3Bill,
+  Function? onCheckInterestDetail,
+  bool showInterestDetail = false,
+  Widget? footer,
+  double width = 750.0,
+}) {
+  final credits = BillCreditAdjustments.fromBill(gen3Bill ?? const {});
+  double? billField(String field) =>
+      double.tryParse(gen3Bill?[field]?.toString() ?? '');
+  final grossCycleTotal =
+      billField('billed_cycle_total_amount') ?? cycleTotalAmt;
+  final netCycleTotal = grossCycleTotal == null
+      ? null
+      : credits.netOfCredits(grossCycleTotal);
+  final signedPayable =
+      billField('billed_payable_amount') ??
+      (payableAmt == null ? null : credits.netOfCredits(payableAmt));
+  final amountToPay = gen3Bill == null
+      ? signedPayable
+      : BillCreditAdjustments.amountToPay(signedPayable);
+  final carryCredit = gen3Bill == null
+      ? 0.0
+      : BillCreditAdjustments.creditCarriedForward(signedPayable);
+
   bool applyGst = true;
 
   double contentWidth = 235;
@@ -804,6 +826,11 @@ Widget getPagTotal(
   String strLineItemNotSubjectToTaxSubjectToInterestAmount = '';
   String lineItemIntestAdjLabel = ''; // line 3
   String strLineItemIntestAdjAmount = '';
+  double grossNonTaxable =
+      double.tryParse(
+        interestInfo['total_interest_amount']?.toString() ?? '',
+      ) ??
+      0;
   if (lineItems != null && lineItems.isNotEmpty) {
     for (var lineItem in lineItems) {
       bool subjectToTax = lineItem['subjectToTax'];
@@ -813,8 +840,8 @@ Widget getPagTotal(
       double? amount;
       if (amountObj is String) {
         amount = double.tryParse(amountObj);
-      } else if (amountObj is double) {
-        amount = amountObj;
+      } else if (amountObj is num) {
+        amount = amountObj.toDouble();
       } else {
         throw Exception('Invalid amount type');
       }
@@ -823,6 +850,7 @@ Widget getPagTotal(
         strLineItemSubjectToTaxSubjectToInterestAmount +=
             '${getCommaNumberStr(amount, decimal: 2)}\n';
       } else if (!subjectToTax && subjectToInterest) {
+        grossNonTaxable += amount ?? 0.0;
         lineItemNotSubjectToTaxSubjectToInterestLabel += '$label\n';
         strLineItemNotSubjectToTaxSubjectToInterestAmount +=
             '${getCommaNumberStr(amount, decimal: 2)}\n';
@@ -1023,8 +1051,17 @@ Widget getPagTotal(
             )
           ],
         ),
+        for (final credit in credits.lines)
+          _getBillAmountRow(credit.label, -credit.amount, contentWidth),
+        if (gen3Bill != null &&
+            (credits.hasAdjustments || grossNonTaxable.abs() > 0.0001))
+          _getBillAmountRow(
+            'Sub-Total (Non-Taxable)',
+            credits.netOfCredits(grossNonTaxable),
+            contentWidth,
+          ),
         const Divider(height: 13),
-        if (payableAmt != null)
+        if (netCycleTotal != null)
           Padding(
             padding: const EdgeInsets.only(top: 5),
             child: Row(
@@ -1033,19 +1070,26 @@ Widget getPagTotal(
               children: [
                 SizedBox(
                   width: contentWidth,
-                  child: Text('Cycle Total', style: defStatStyle),
+                  child: Text(
+                    gen3Bill == null ? 'Cycle Total' : 'Total Current Charge',
+                    style: defStatStyle,
+                  ),
                 ),
                 horizontalSpaceSmall,
                 getStatWithUnit(
-                    getCommaNumberStr(cycleTotalAmt,
-                        decimal: 2, isRoundUp: false),
-                    'SGD',
-                    statStrStyle: defStatStyle),
+                  getCommaNumberStr(
+                    netCycleTotal,
+                    decimal: 2,
+                    isRoundUp: false,
+                  ),
+                  'SGD',
+                  statStrStyle: defStatStyle,
+                ),
               ],
             ),
           ),
         const Divider(height: 13),
-        if (payableAmt != null)
+        if (amountToPay != null)
           Padding(
             padding: const EdgeInsets.only(top: 5),
             child: Row(
@@ -1066,7 +1110,7 @@ Widget getPagTotal(
                 ),
                 horizontalSpaceSmall,
                 getStatWithUnit(
-                  getCommaNumberStr(payableAmt, decimal: 2, isRoundUp: false),
+                  getCommaNumberStr(amountToPay, decimal: 2, isRoundUp: false),
                   'SGD',
                   statStrStyle: defStatStyleLarge.copyWith(
                     color:
@@ -1076,6 +1120,12 @@ Widget getPagTotal(
               ],
             ),
           ),
+        if (carryCredit > 0)
+          _getBillAmountRow(
+            'Credit Carried Forward',
+            carryCredit,
+            contentWidth,
+          ),
         if (footer != null) ...[
           const Divider(height: 24),
           footer,
@@ -1084,6 +1134,23 @@ Widget getPagTotal(
     ),
   );
 }
+
+Widget _getBillAmountRow(String label, double amount, double contentWidth) =>
+    Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: contentWidth,
+          child: Text(label, style: defStatStyle),
+        ),
+        horizontalSpaceSmall,
+        getStatWithUnit(
+          getCommaNumberStr(amount, decimal: 2),
+          'SGD',
+          statStrStyle: defStatStyle,
+        ),
+      ],
+    );
 
 Widget getLineItem(
     bool showSubjectToTax,
@@ -1238,8 +1305,8 @@ Widget getMiniSoA(
   dynamic balBf = miniSoaInfo['opening_balance'];
   if (balBf is String) {
     balBf = double.tryParse(balBf) ?? 0.0;
-  } else if (balBf is double) {
-    balBf = balBf;
+  } else if (balBf is num) {
+    balBf = balBf.toDouble();
   } else {
     balBf = 0.0;
   }
@@ -1256,17 +1323,18 @@ Widget getMiniSoA(
     // }
     String? itemType = paymentInfo['entry_type'];
 
-    // do not include initial balance payment (CPE-66)
-    String? paymentType = paymentInfo['payment_type'] ?? 'normal';
-    if ('initial_balance' == paymentType) {
+    // Opening balance and non-cash adjustments are not receipts.
+    final paymentType = paymentSoaTypeFor(paymentInfo);
+    if (paymentType == PaymentSoaType.initialBalance ||
+        paymentType == PaymentSoaType.creditAdjustment) {
       continue;
     }
     if (itemType != null && itemType == 'payment') {
       dynamic creditAmount = paymentInfo['credit_amount'];
       if (creditAmount is String) {
         creditAmount = double.tryParse(creditAmount) ?? 0.0;
-      } else if (creditAmount is double) {
-        creditAmount = creditAmount;
+      } else if (creditAmount is num) {
+        creditAmount = creditAmount.toDouble();
       } else {
         creditAmount = 0.0;
       }
@@ -1279,7 +1347,6 @@ Widget getMiniSoA(
         ...paymentInfo,
         'amount': creditAmount,
         'payment_date': dateStr,
-        'payment_type': paymentType,
       });
     }
   }
@@ -1287,8 +1354,8 @@ Widget getMiniSoA(
   dynamic balCf = miniSoaInfo['closing_balance'];
   if (balCf is String) {
     balCf = double.tryParse(balCf) ?? 0.0;
-  } else if (balCf is double) {
-    balCf = balCf;
+  } else if (balCf is num) {
+    balCf = balCf.toDouble();
   } else {
     balCf = 0.0;
   }
@@ -1369,14 +1436,6 @@ Widget getMiniSoA(
                   color: Theme.of(context).colorScheme.onSurface.withAlpha(210),
                 ),
               ),
-              if (pay['payment_type'] == 'initial_balance')
-                Padding(
-                  padding: const EdgeInsets.only(left: 5),
-                  child: getPaymentSoaTypeTagWidget(
-                    context,
-                    PaymentSoaType.initialBalance,
-                  ),
-                ),
             ],
           ),
         ),

@@ -9,6 +9,8 @@ import 'package:printing/printing.dart';
 import 'dart:developer' as dev;
 
 import '../../../pag_helper/def_helper/dh_device.dart';
+import '../../../pag_helper/def_helper/dh_pag_finance.dart';
+import 'bill_credit_adjustments.dart';
 import '../../../util/string_util.dart';
 import '../../../util/util.dart';
 import 'cw_bill/billing_period_cw.dart';
@@ -66,6 +68,7 @@ class PagPdfBillCwP2Gen3 {
     required this.gstAmount,
     required this.totalAmount,
     required this.cycleTotalAmount,
+    this.creditAdjustments = const BillCreditAdjustments(),
     required this.totalUsageCost,
     required this.typeRateE,
     required this.typeRateW,
@@ -152,10 +155,14 @@ class PagPdfBillCwP2Gen3 {
   final double? totalUsageCost;
   final double? subTotalAmount;
   final double? cycleTotalAmount;
+  final BillCreditAdjustments creditAdjustments;
   final double? gstAmount;
   final double? totalAmount;
   final Map<String, dynamic>? interestInfo;
   final double? payableAmount;
+  double? get amountToPay => BillCreditAdjustments.amountToPay(payableAmount);
+  double get creditCarriedForward =>
+      BillCreditAdjustments.creditCarriedForward(payableAmount);
   final double? typeRateE;
   final double? typeRateW;
   final double? typeRateB;
@@ -351,7 +358,7 @@ class PagPdfBillCwP2Gen3 {
           children: [
             pw.SizedBox(width: 235, child: _getPayerInfo()),
             pw.Expanded(child: pw.Container()),
-            if (cwShowsGiroNote(paymentMethod))
+            if (cwShowsGiroNote(paymentMethod) && (amountToPay ?? 0) > 0)
               pw.Padding(
                 padding: const pw.EdgeInsets.only(right: 6),
                 child: pw.SizedBox(width: 210, child: _getGiroNote()),
@@ -505,10 +512,7 @@ class PagPdfBillCwP2Gen3 {
                     style: styleSmall.copyWith(fontWeight: pw.FontWeight.bold),
                   ),
                   pw.Text(
-                    payableAmount != null
-                        // ? ' \$${payableAmount.toString()}'
-                        ? ' \$${getCommaNumberStr(payableAmount!, decimal: 2)}'
-                        : '-',
+                    ' ${_formatCurrency(amountToPay)}',
                     style: styleNormal.copyWith(fontWeight: pw.FontWeight.bold),
                   ),
                 ],
@@ -647,7 +651,7 @@ class PagPdfBillCwP2Gen3 {
                     children: [
                       pw.Text(' Total Amount Payable', style: styleNormal),
                       pw.Text(
-                        ' \$${getCommaNumberStr(payableAmount!, decimal: 2)}',
+                        ' ${_formatCurrency(amountToPay)}',
                         style: styleNormal.copyWith(
                           fontWeight: pw.FontWeight.bold,
                         ),
@@ -1367,393 +1371,171 @@ class PagPdfBillCwP2Gen3 {
   }
 
   pw.Widget _getTotal() {
-    final interestAmountObj = interestInfo != null
-        ? interestInfo!['total_interest_amount']
-        : null;
-    double billedInterestAmount = 0;
-    if (interestAmountObj != null) {
-      if (interestAmountObj is double) {
-        billedInterestAmount = interestAmountObj;
-      } else if (interestAmountObj is String) {
-        billedInterestAmount = double.tryParse(interestAmountObj) ?? 0;
-      }
-    }
-
-    final openingBal = miniSoaInfo != null
-        ? miniSoaInfo!['opening_balance']
-        : null;
-    final closingBal = miniSoaInfo != null
-        ? miniSoaInfo!['closing_balance']
-        : null;
-    final paymentList = miniSoaInfo != null
-        ? miniSoaInfo!['payment_list']
-        : null;
-    double openingBalAmount = 0;
-    if (openingBal != null) {
-      if (openingBal is double) {
-        openingBalAmount = openingBal;
-      } else if (openingBal is String) {
-        openingBalAmount = (double.tryParse(openingBal) ?? 0);
-      }
-      openingBalAmount = -1 * openingBalAmount;
-    }
-
-    double closingBalAmount = 0;
-    if (closingBal != null) {
-      if (closingBal is double) {
-        closingBalAmount = closingBal;
-      } else if (closingBal is String) {
-        closingBalAmount = double.tryParse(closingBal) ?? 0;
-      }
-    }
-    closingBalAmount = -1 * closingBalAmount;
-
-    // “Non-Taxable Panel” Consists of:
-    // Late Payment Interest
-    // [Line Item 2] - Line adjustable that is not GST liable AND interest generating
-    // [Line Item 3] - Line adjustment that is not GST liable AND NOT interest generating
-
-    // Sub-Total (Non-Taxable)
-    // Late Payment Interest:
-    // - is the interest generated based on the previous outstanding amounts that were not paid any day during the collection period of this current invoice.
-    // - system generated
-    // Line Item 2
-    // - Definition as per background above
-    // - keyed-in by C&W
-    // Line Item 3
-    // - Definition as per background aboved
-    // - keyed-in by C&W
-    // Sub-Total (Non-Taxable) = (1) + (2) + (3)
-
-    double latePaymentInterestAmount =
+    final billedInterestAmount =
+        _pdfValueToDouble(interestInfo?['total_interest_amount']) ?? 0.0;
+    final openingBal = miniSoaInfo?['opening_balance'];
+    final openingBalAmount = -(_pdfValueToDouble(openingBal) ?? 0.0);
+    final closingBalAmount =
+        -(_pdfValueToDouble(miniSoaInfo?['closing_balance']) ?? 0.0);
+    final paymentList = (miniSoaInfo?['payment_list'] as List? ?? const [])
+        .whereType<Map>()
+        .where(
+          (payment) =>
+              paymentSoaTypeFor(payment) != PaymentSoaType.creditAdjustment,
+        );
+    final latePaymentInterestAmount =
         billedInterestAmount - (lineItemValue3 ?? 0.0);
+    final subTotalNonTaxable = creditAdjustments.netOfCredits(
+      billedInterestAmount + (lineItemValue2 ?? 0.0),
+    );
 
-    double subTotalNonTaxable =
-        latePaymentInterestAmount +
-        (lineItemValue2 ?? 0.0) +
-        (lineItemValue3 ?? 0.0);
-
-    return pw.Padding(
-      padding: const pw.EdgeInsets.only(top: 5),
-      child: pw.Container(
-        width: 500,
-        child: pw.Column(
+    final boldStyle = styleNormal.copyWith(fontWeight: pw.FontWeight.bold);
+    pw.Widget amountRow(String label, double? amount, {pw.TextStyle? style}) =>
+        pw.Row(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
-            pw.Container(
-              decoration: pw.BoxDecoration(
-                border: pw.Border.all(color: PdfColors.grey600, width: 1),
-                borderRadius: pw.BorderRadius.circular(3.0),
-              ),
-              padding: const pw.EdgeInsets.symmetric(
-                horizontal: 5,
-                vertical: 3,
-              ),
-              child: pw.Column(
-                children: [
-                  if (lineItemLabel1 != null && lineItemValue1 != null)
-                    if (lineItemValue1!.abs() > 0.0001)
-                      pw.Row(
-                        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                        crossAxisAlignment: pw.CrossAxisAlignment.center,
-                        children: [
-                          pw.Text(lineItemLabel1!, style: styleNormal),
-                          pw.Text(
-                            _formatCurrency(lineItemValue1!),
-                            style: styleNormal,
-                          ),
-                        ],
-                      ),
-                  pw.Row(
-                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: pw.CrossAxisAlignment.center,
-                    children: [
-                      pw.Text('Usage Total', style: styleNormal),
-                      pw.Text(
-                        _formatCurrency(totalUsageCost ?? 0),
-                        style: styleNormal,
-                      ),
-                    ],
-                  ),
-                  // bci
-                  getBci(),
-                  pw.Row(
-                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: pw.CrossAxisAlignment.center,
-                    children: [
-                      pw.Text(
-                        'Sub-Total (Taxable)',
-                        style: styleNormal.copyWith(
-                          fontWeight: pw.FontWeight.bold,
-                        ),
-                      ),
-                      pw.Text(
-                        _formatCurrency(subTotalAmount),
-                        style: styleNormal.copyWith(
-                          fontWeight: pw.FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                  pw.Divider(
-                    color: PdfColors.grey600,
-                    thickness: 0.5,
-                    height: 5,
-                  ),
-                  pw.Row(
-                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: pw.CrossAxisAlignment.center,
-                    children: [
-                      pw.Text(
-                        'GST (${gst ?? 0}%)',
-                        style: styleNormal.copyWith(
-                          fontWeight: pw.FontWeight.bold,
-                        ),
-                      ),
-                      pw.Text(
-                        _formatCurrency(gstAmount),
-                        style: styleNormal.copyWith(
-                          fontWeight: pw.FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                  pw.Divider(
-                    color: PdfColors.grey600,
-                    thickness: 0.5,
-                    height: 5,
-                  ),
-                  if (latePaymentInterestAmount.abs() > 0.0001)
-                    pw.Row(
-                      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: pw.CrossAxisAlignment.center,
-                      children: [
-                        pw.Text('Late Payment Interest', style: styleNormal),
-                        pw.Text(
-                          _formatCurrency(latePaymentInterestAmount),
-                          style: styleNormal,
-                        ),
-                      ],
-                    ),
-                  // line item 2
-                  if (lineItemLabel2 != null && lineItemValue2 != null)
-                    if (lineItemValue2!.abs() > 0.0001)
-                      pw.Row(
-                        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                        crossAxisAlignment: pw.CrossAxisAlignment.center,
-                        children: [
-                          pw.Text(lineItemLabel2!, style: styleNormal),
-                          pw.Text(
-                            _formatCurrency(lineItemValue2!),
-                            style: styleNormal,
-                          ),
-                        ],
-                      ),
-                  // line item 3
-                  if (lineItemLabel3 != null && lineItemValue3 != null)
-                    if (lineItemValue3!.abs() > 0.0001)
-                      pw.Row(
-                        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                        crossAxisAlignment: pw.CrossAxisAlignment.center,
-                        children: [
-                          pw.Text(lineItemLabel3!, style: styleNormal),
-                          pw.Text(
-                            _formatCurrency(lineItemValue3!),
-                            style: styleNormal,
-                          ),
-                        ],
-                      ),
-                  // sub total (non-taxable)
-                  if (subTotalNonTaxable.abs() > 0.0001)
-                    pw.Row(
-                      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: pw.CrossAxisAlignment.center,
-                      children: [
-                        pw.Text(
-                          'Sub-Total (Non-Taxable)',
-                          style: styleNormal.copyWith(
-                            fontWeight: pw.FontWeight.bold,
-                          ),
-                        ),
-                        pw.Text(
-                          _formatCurrency(subTotalNonTaxable),
-                          style: styleNormal.copyWith(
-                            fontWeight: pw.FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
-                  pw.Divider(
-                    color: PdfColors.grey600,
-                    thickness: 0.5,
-                    height: 5,
-                  ),
-                  pw.Container(
-                    color: PdfColors.grey300,
-                    child: pw.Padding(
-                      padding: const pw.EdgeInsets.symmetric(
-                        vertical: 3,
-                        horizontal: 1,
-                      ),
-                      child: pw.Row(
-                        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                        crossAxisAlignment: pw.CrossAxisAlignment.center,
-                        children: [
-                          pw.Text(
-                            'Total Current Charge',
-                            style: styleNormal.copyWith(
-                              fontWeight: pw.FontWeight.bold,
-                            ),
-                          ),
-                          pw.Text(
-                            _formatCurrency(cycleTotalAmount),
-                            style: styleNormal.copyWith(
-                              fontWeight: pw.FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+            pw.Expanded(child: pw.Text(label, style: style ?? styleNormal)),
+            pw.SizedBox(width: 8),
+            pw.Text(_formatCurrency(amount), style: style ?? styleNormal),
+          ],
+        );
+    pw.Widget shaded(pw.Widget child) => pw.Container(
+      color: PdfColors.grey300,
+      padding: const pw.EdgeInsets.symmetric(vertical: 3, horizontal: 1),
+      child: child,
+    );
+    pw.Widget divider() =>
+        pw.Divider(color: PdfColors.grey600, thickness: 0.5, height: 5);
+
+    final chargeDetails = <pw.Widget>[
+      if (lineItemLabel1 != null && (lineItemValue1?.abs() ?? 0) > 0.0001)
+        amountRow(lineItemLabel1!, lineItemValue1),
+      amountRow('Usage Total', totalUsageCost ?? 0),
+      getBci(),
+      amountRow('Sub-Total (Taxable)', subTotalAmount, style: boldStyle),
+      divider(),
+      amountRow('GST (${gst ?? 0}%)', gstAmount, style: boldStyle),
+      divider(),
+      if (latePaymentInterestAmount.abs() > 0.0001)
+        amountRow('Late Payment Interest', latePaymentInterestAmount),
+      if (lineItemLabel2 != null && (lineItemValue2?.abs() ?? 0) > 0.0001)
+        amountRow(lineItemLabel2!, lineItemValue2),
+      if (lineItemLabel3 != null && (lineItemValue3?.abs() ?? 0) > 0.0001)
+        amountRow(lineItemLabel3!, lineItemValue3),
+    ];
+    final chargeTotals = <pw.Widget>[
+      if (creditAdjustments.hasAdjustments || subTotalNonTaxable.abs() > 0.0001)
+        amountRow(
+          'Sub-Total (Non-Taxable)',
+          subTotalNonTaxable,
+          style: boldStyle,
+        ),
+      divider(),
+      shaded(
+        amountRow('Total Current Charge', cycleTotalAmount, style: boldStyle),
+      ),
+    ];
+
+    pw.Widget chargePanel(
+      List<pw.Widget> rows, {
+      bool top = true,
+      bool bottom = true,
+    }) {
+      const edge = pw.BorderSide(color: PdfColors.grey600, width: 1);
+      return pw.Container(
+        width: 500,
+        padding: pw.EdgeInsets.fromLTRB(5, top ? 3 : 0, 5, bottom ? 3 : 0),
+        decoration: pw.BoxDecoration(
+          border: pw.Border(
+            top: top ? edge : pw.BorderSide.none,
+            bottom: bottom ? edge : pw.BorderSide.none,
+            left: edge,
+            right: edge,
+          ),
+        ),
+        child: pw.Column(children: rows),
+      );
+    }
+
+    // A spanning Column allows long sets of credit lines to continue on the
+    // following page. Do not place these rows inside one non-spanning box.
+    return pw.Column(
+      children: [
+        pw.SizedBox(height: 5),
+        if (creditAdjustments.lines.isEmpty)
+          chargePanel([...chargeDetails, ...chargeTotals])
+        else ...[
+          chargePanel(chargeDetails, bottom: false),
+          for (final credit in creditAdjustments.lines)
+            chargePanel(
+              [amountRow(credit.label, -credit.amount)],
+              top: false,
+              bottom: false,
             ),
-            pw.SizedBox(height: 5),
-            if (openingBal != null)
-              pw.Container(
-                decoration: pw.BoxDecoration(
-                  border: pw.Border.all(color: PdfColors.grey600, width: 0.5),
-                  borderRadius: pw.BorderRadius.circular(3),
-                ),
-                padding: const pw.EdgeInsets.all(5),
-                child: pw.Column(
-                  children: [
-                    pw.Row(
-                      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: pw.CrossAxisAlignment.center,
-                      children: [
-                        pw.Text(
-                          'Balance B/F from previous invoice',
-                          style: styleNormal,
-                        ),
-                        pw.Text(
-                          _formatCurrency(openingBalAmount),
-                          style: styleNormal,
-                        ),
-                      ],
-                    ),
-                    if (paymentList != null)
-                      ...paymentList.map<pw.Widget>((payment) {
-                        final paymentAmountObj = payment['credit_amount'];
-                        final paymentDateStr =
-                            payment['effective_value_timestamp'] ??
-                            payment['value_timestamp'] ??
-                            '';
-                        double paymentAmount = 0;
-                        if (paymentAmountObj != null) {
-                          if (paymentAmountObj is double) {
-                            paymentAmount = -1 * paymentAmountObj;
-                          } else if (paymentAmountObj is String) {
-                            paymentAmount =
-                                double.tryParse(paymentAmountObj) ?? 0;
-                          }
-                        }
-                        paymentAmount = -1 * paymentAmount;
-                        return pw.Row(
-                          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                          crossAxisAlignment: pw.CrossAxisAlignment.center,
-                          children: [
-                            pw.Text(
-                              'Payment received as at ${_getDateStr(paymentDateStr)}',
-                              style: styleNormal,
-                            ),
-                            pw.Text(
-                              _formatCurrency(paymentAmount),
-                              style: styleNormal,
-                            ),
-                          ],
-                        );
-                      }).toList(),
-                    pw.Container(
-                      color: PdfColors.grey300,
-                      child: pw.Padding(
-                        padding: const pw.EdgeInsets.symmetric(
-                          vertical: 3,
-                          horizontal: 1,
-                        ),
-                        child: pw.Row(
-                          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                          crossAxisAlignment: pw.CrossAxisAlignment.center,
-                          children: [
-                            pw.Text(
-                              'Balance C/F as at* ${_getDateStr(strCollectionEndDate)}',
-                              style: styleNormal.copyWith(
-                                fontWeight: pw.FontWeight.bold,
-                              ),
-                            ),
-                            pw.Text(
-                              _formatCurrency(closingBalAmount),
-                              style: styleNormal.copyWith(
-                                fontWeight: pw.FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            pw.SizedBox(height: 3),
-            pw.Row(
+          chargePanel(chargeTotals, top: false),
+        ],
+        pw.SizedBox(height: 5),
+        if (openingBal != null)
+          pw.Container(
+            width: 500,
+            decoration: pw.BoxDecoration(
+              border: pw.Border.all(color: PdfColors.grey600, width: 0.5),
+              borderRadius: pw.BorderRadius.circular(3),
+            ),
+            padding: const pw.EdgeInsets.all(5),
+            child: pw.Column(
               children: [
-                pw.Text(
-                  '* payments made close to this collection end date may not be reflected',
-                  style: styleSmall.copyWith(fontStyle: pw.FontStyle.italic),
+                amountRow(
+                  'Balance B/F from previous invoice',
+                  openingBalAmount,
+                ),
+                for (final payment in paymentList)
+                  amountRow(
+                    'Payment received as at ${_getDateStr(payment['effective_value_timestamp'] ?? payment['value_timestamp'] ?? payment['entry_timestamp'] ?? '')}',
+                    -(_pdfValueToDouble(payment['credit_amount']) ?? 0.0),
+                  ),
+                shaded(
+                  amountRow(
+                    'Balance C/F as at* ${_getDateStr(strCollectionEndDate)}',
+                    closingBalAmount,
+                    style: boldStyle,
+                  ),
                 ),
               ],
             ),
-            pw.SizedBox(height: 3),
-            pw.Container(
-              decoration: pw.BoxDecoration(
-                border: pw.Border.all(color: PdfColors.grey600, width: 2),
-                borderRadius: pw.BorderRadius.circular(3),
-              ),
-              padding: const pw.EdgeInsets.symmetric(
-                vertical: 3,
-                horizontal: 2,
-              ),
-              child: pw.Container(
-                color: PdfColors.grey300,
-                child: pw.Padding(
-                  padding: const pw.EdgeInsets.symmetric(
-                    vertical: 3,
-                    horizontal: 1,
-                  ),
-                  child: pw.Row(
-                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: pw.CrossAxisAlignment.center,
-                    children: [
-                      pw.Text(
-                        // 'Balance Due (Due Date: ${_getDateStr(dueDate)})',
-                        'Balance Due',
-                        style: styleLarge.copyWith(
-                          fontWeight: pw.FontWeight.bold,
-                        ),
-                      ),
-                      pw.Text(
-                        _formatCurrency(payableAmount),
-                        style: styleLarge.copyWith(
-                          fontWeight: pw.FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
+          ),
+        pw.SizedBox(height: 3),
+        pw.SizedBox(
+          width: 500,
+          child: pw.Text(
+            '* payments made close to this collection end date may not be reflected',
+            style: styleSmall.copyWith(fontStyle: pw.FontStyle.italic),
+          ),
         ),
-      ),
+        pw.SizedBox(height: 3),
+        pw.Container(
+          width: 500,
+          decoration: pw.BoxDecoration(
+            border: pw.Border.all(color: PdfColors.grey600, width: 2),
+            borderRadius: pw.BorderRadius.circular(3),
+          ),
+          padding: const pw.EdgeInsets.symmetric(vertical: 3, horizontal: 2),
+          child: shaded(
+            amountRow(
+              'Balance Due',
+              amountToPay,
+              style: styleLarge.copyWith(fontWeight: pw.FontWeight.bold),
+            ),
+          ),
+        ),
+        if (creditCarriedForward > 0) ...[
+          pw.SizedBox(height: 3),
+          pw.SizedBox(
+            width: 500,
+            child: amountRow('Credit Carried Forward', creditCarriedForward),
+          ),
+        ],
+      ],
     );
   }
 

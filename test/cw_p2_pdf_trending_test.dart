@@ -1,3 +1,4 @@
+import 'package:buff_helper/pagrid_helper/ems_helper/billing_helper/bill_credit_adjustments.dart';
 import 'package:buff_helper/pagrid_helper/ems_helper/billing_helper/cw_bill/meter_reading_table.dart';
 import 'package:buff_helper/pagrid_helper/ems_helper/billing_helper/cw_bill/principal_address_cw.dart';
 import 'package:buff_helper/pagrid_helper/ems_helper/billing_helper/billing_helper.dart';
@@ -45,6 +46,71 @@ void main() {
   final originalCache = PdfBaseCache.defaultCache;
   setUp(() => PdfBaseCache.defaultCache = _OfflineCache());
   tearDown(() => PdfBaseCache.defaultCache = originalCache);
+  test(
+    'Gen3 invoice prints a carried credit with a 255-character remark',
+    () async {
+      final remark = '${List.filled(50, 'abcd ').join()}FINAL';
+      final bill = _invoice(
+        3,
+        null,
+        creditAdjustments: BillCreditAdjustments(
+          amount: 1200,
+          lines: [BillCreditAdjustment(amount: 1200, remark: remark)],
+        ),
+        cycleTotal: -200,
+        payable: -200,
+      ) as gen3.PagPdfBillCwP2Gen3;
+      final doc = pw.Document(compress: false, verbose: true);
+      doc.addPage(
+        await bill.getPage1(logo: pw.MemoryImage(await _testPng(32))),
+      );
+      final bytes = await doc.save();
+      expect(bytes.length, greaterThan(1000));
+      expect(bill.amountToPay, 0);
+      expect(bill.creditCarriedForward, 200);
+      expect(remark.length, 255);
+      final text = RegExp(r'drawString\("([^"\r\n]*)"\)')
+          .allMatches(latin1.decode(bytes))
+          .map((match) => match[1])
+          .join(' ');
+      expect(text, contains('Credit Adjustment - abcd'));
+      expect(text, contains('FINAL'));
+      expect(text, contains('Credit Carried Forward'));
+      expect(text, contains(r'$-1,200.00'));
+      expect(text, contains(r'$-200.00'));
+      expect(text, contains(r'$0.00'));
+      expect(doc.document.pdfPageList.pages.length, 1);
+    },
+  );
+  test('Gen3 invoice shows every credit when remarks span pages', () async {
+    final bill = _invoice(
+      3,
+      null,
+      creditAdjustments: BillCreditAdjustments(
+        amount: 3000,
+        lines: [
+          for (var i = 1; i <= 30; i++)
+            BillCreditAdjustment(
+              amount: 100,
+              remark: '${List.filled(24, 'test word ').join()}LINE$i-END',
+            ),
+        ],
+      ),
+      cycleTotal: -2000,
+      payable: -2000,
+    ) as gen3.PagPdfBillCwP2Gen3;
+    final doc = pw.Document(compress: false, verbose: true);
+    doc.addPage(await bill.getPage1(logo: pw.MemoryImage(await _testPng(32))));
+    final text = latin1.decode(await doc.save());
+    expect(doc.document.pdfPageList.pages.length, greaterThan(1));
+    for (var i = 1; i <= 30; i++) {
+      expect(
+        text.contains('drawString("LINE$i-END")'),
+        isTrue,
+        reason: 'Missing credit $i',
+      );
+    }
+  });
   test('Gen3 preview and issued bill use the stored manual meter cost', () {
     final preview = PagEmsTypeUsageCalc2(
       costDecimals: 2,
@@ -431,6 +497,9 @@ dynamic _invoice(
   String? invoiceLogo,
   String principalAddress = '',
   List<Map<String, dynamic>>? electricityTrending,
+  BillCreditAdjustments? creditAdjustments,
+  double? cycleTotal,
+  double payable = 0,
 }) {
   final constructor = gen == 2
       ? gen2.PagPdfBillCwP2.new
@@ -458,7 +527,8 @@ dynamic _invoice(
     #subTotalAmount: null,
     #gstAmount: null,
     #totalAmount: null,
-    #cycleTotalAmount: null,
+    #cycleTotalAmount: cycleTotal,
+    if (creditAdjustments != null) #creditAdjustments: creditAdjustments,
     #totalUsageCost: null,
     #typeRateE: null,
     #typeRateW: null,
@@ -494,7 +564,7 @@ dynamic _invoice(
     #lineItemLabel3: null,
     #lineItemValue3: null,
     #billedBciInfoList: null,
-    #payableAmount: 0.0,
+    #payableAmount: payable,
     #strDueDate: '2026-10-21T00:00:00',
     #baseColor: PdfColors.blueGrey,
     #accentColor: PdfColors.blueGrey,
