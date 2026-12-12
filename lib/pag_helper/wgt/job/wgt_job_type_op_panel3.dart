@@ -898,6 +898,12 @@ class _WgtJobTypeOpPanel3State extends State<WgtJobTypeOpPanel3> {
   }
 
   Widget _giroBalanceCutoffField(String helperText) {
+    final hintColor = Theme.of(context).hintColor;
+    final hintStyle = TextStyle(color: hintColor);
+    final outline = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(5),
+      borderSide: BorderSide(color: hintColor),
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
       child: SizedBox(
@@ -907,7 +913,15 @@ class _WgtJobTypeOpPanel3State extends State<WgtJobTypeOpPanel3> {
           decoration: InputDecoration(
             labelText: 'SOA Balance Cutoff (optional)',
             hintText: '2026-12-11T14:30:00',
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(5)),
+            labelStyle: hintStyle,
+            floatingLabelStyle: hintStyle,
+            hintStyle: hintStyle,
+            helperStyle: hintStyle,
+            border: outline,
+            enabledBorder: outline,
+            focusedBorder: outline.copyWith(
+              borderSide: outline.borderSide.copyWith(width: 2),
+            ),
             isDense: true,
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
