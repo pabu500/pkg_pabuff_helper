@@ -47,9 +47,25 @@ class _WgtDatePickerState extends State<WgtDatePicker> {
   DateTime? _selectedDateTime;
 
   Future<void> _selectDate(BuildContext context) async {
+    final theme = Theme.of(context);
+    final actionStyle = TextButton.styleFrom(
+      foregroundColor: theme.colorScheme.onSurface,
+    );
     final DateTime? d = await showDatePicker(
       context: context,
       locale: const Locale('en', 'GB'),
+      builder: (context, child) => Theme(
+        data: theme.copyWith(
+          datePickerTheme: theme.datePickerTheme.copyWith(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(5),
+            ),
+            cancelButtonStyle: actionStyle,
+            confirmButtonStyle: actionStyle,
+          ),
+        ),
+        child: child!,
+      ),
       initialDate:
           widget.initialDate, //?? getTargetLocalDatetimeNow(widget.timeZone),
       // fieldHintText: sDateFormate,

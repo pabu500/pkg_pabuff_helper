@@ -1,3 +1,4 @@
+import 'package:buff_helper/xt_ui/wdgt/wgt_pag_wait.dart';
 import 'package:buff_helper/pag_helper/comm/comm_pref.dart';
 import 'package:buff_helper/pag_helper/model/list/mdl_list_col_controller.dart';
 import 'package:buff_helper/pag_helper/model/list/mdl_list_controller.dart';
@@ -195,7 +196,7 @@ class _WgtPagListColumnCustomize2State
                       ? const SizedBox(
                           width: 13,
                           height: 13,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: WgtPagWait(size: 13),
                         )
                       : const Text('Set'),
                 ),

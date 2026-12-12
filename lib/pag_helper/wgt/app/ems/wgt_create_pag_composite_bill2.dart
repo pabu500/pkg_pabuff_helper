@@ -1,5 +1,6 @@
 import 'bill_collection_start.dart';
 import 'bill_payment_hold_controller.dart';
+import 'package:buff_helper/pag_helper/wgt/wgt_comm_button.dart';
 import 'wgt_payment_hold_override.dart';
 import 'package:buff_helper/pag_helper/def_helper/dh_pag_tenant.dart';
 import 'package:buff_helper/pag_helper/def_helper/dh_list.dart';
@@ -1725,18 +1726,13 @@ class _WgtCreatePagCompositeBill2State
     enableGenBill = enableGenBill && (_createIniBalBill || _paymentHold.valid);
     return Padding(
       padding: sidePadding,
-      child: SizedBox(
+      child: WgtCommButton(
+        label: 'Generate Bill',
         width: 350,
-        child: xtButton(
-          text: 'Generate Bill',
-          color: Theme.of(context).colorScheme.primary,
-          onPressed: enableGenBill
-              ? () async {
-                  await _genBill();
-                }
-              : null,
-          waiting: _generatingBill,
-        ),
+        height: 45,
+        enabled: enableGenBill && !_generatingBill,
+        inComm: _generatingBill,
+        onPressed: _genBill,
       ),
     );
   }

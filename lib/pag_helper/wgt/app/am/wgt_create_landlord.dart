@@ -1,5 +1,6 @@
 import 'dart:developer' as dev;
 
+import 'package:buff_helper/xt_ui/wdgt/wgt_pag_wait.dart';
 import 'package:buff_helper/pag_helper/comm/comm_org.dart';
 import 'package:buff_helper/pag_helper/comm/comm_pag_item.dart';
 import 'package:buff_helper/pag_helper/def_helper/dh_pag_item.dart';
@@ -462,7 +463,7 @@ class _WgtCreateLandlordState extends State<WgtCreateLandlord> {
         child: SizedBox(
           width: 22,
           height: 22,
-          child: CircularProgressIndicator(strokeWidth: 2),
+          child: WgtPagWait(size: 22),
         ),
       );
     }

@@ -1,4 +1,5 @@
 import 'package:buff_helper/xt_ui/xt_helpers.dart';
+import 'package:buff_helper/xt_ui/style/evs2_colors.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:month_picker_dialog/month_picker_dialog.dart';
 import 'dart:developer' as dev;
@@ -121,9 +122,10 @@ class _WgtPagDateRangePickerMonthlyState
                     _onMonthlyPressed();
                   },
             style: TextButton.styleFrom(
-              backgroundColor: _monthPicked == null
-                  ? Theme.of(context).colorScheme.primary.withAlpha(210)
-                  : Theme.of(context).colorScheme.primary,
+              backgroundColor: pagCallToActionFace,
+              foregroundColor: Colors.white,
+              disabledForegroundColor:
+                  Theme.of(context).colorScheme.onSurface.withAlpha(155),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(5.0),
               ),
@@ -134,7 +136,6 @@ class _WgtPagDateRangePickerMonthlyState
                   : _isMTD
                       ? 'MTD'
                       : _monthPicked.toString().substring(0, 7),
-              style: const TextStyle(color: Colors.white),
             ),
           ),
         horizontalSpaceSmall,

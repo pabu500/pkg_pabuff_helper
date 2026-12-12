@@ -7,7 +7,6 @@ import 'package:buff_helper/pag_helper/model/scope/mdl_pag_scope.dart';
 import 'package:buff_helper/pag_helper/wgt/datetime/wgt_date_range_picker_monthly.dart';
 import 'package:buff_helper/pkg_buff_helper.dart';
 import 'package:buff_helper/xt_ui/wdgt/datetime/wgt_date_picker.dart';
-import 'package:buff_helper/xt_ui/wdgt/wgt_pag_wait.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:multi_dropdown/multi_dropdown.dart';
 
@@ -23,6 +22,7 @@ import '../../model/scope/mdl_pag_scope_profile.dart';
 import '../../model/scope/mdl_pag_site_group_profile.dart';
 import '../../model/scope/mdl_pag_site_profile.dart';
 import '../ls/wgt_pag_item_finder_flexi.dart';
+import '../wgt_comm_button.dart';
 
 class WgtJobTypeOpPanel3 extends StatefulWidget {
   const WgtJobTypeOpPanel3({
@@ -899,19 +899,27 @@ class _WgtJobTypeOpPanel3State extends State<WgtJobTypeOpPanel3> {
 
   Widget _giroBalanceCutoffField(String helperText) {
     return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: TextField(
-        key: const ValueKey('giro-balance-cutoff'),
-        decoration: InputDecoration(
-          labelText: 'SOA Balance Cutoff (optional)',
-          hintText: '2026-12-11T14:30:00',
-          helperText: helperText,
-          helperMaxLines: 2,
-          errorText: _isGiroBalanceCutoffValid
-              ? null
-              : 'Enter a local timestamp such as 2026-12-11T14:30:00.',
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+      child: SizedBox(
+        width: 320,
+        child: TextField(
+          key: const ValueKey('giro-balance-cutoff'),
+          decoration: InputDecoration(
+            labelText: 'SOA Balance Cutoff (optional)',
+            hintText: '2026-12-11T14:30:00',
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(5)),
+            isDense: true,
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            helperText: helperText,
+            helperMaxLines: 3,
+            errorMaxLines: 2,
+            errorText: _isGiroBalanceCutoffValid
+                ? null
+                : 'Enter a local timestamp such as 2026-12-11T14:30:00.',
+          ),
+          onChanged: (value) => setState(() => _giroBalanceCutoff = value.trim()),
         ),
-        onChanged: (value) => setState(() => _giroBalanceCutoff = value.trim()),
       ),
     );
   }
@@ -1408,38 +1416,10 @@ class _WgtJobTypeOpPanel3State extends State<WgtJobTypeOpPanel3> {
         ),
         const Text('All', style: TextStyle(fontSize: 13)),
         horizontalSpaceSmall,
-        Container(
-          decoration: BoxDecoration(
-            color: !enableSubmit
-                ? Theme.of(context).colorScheme.secondary.withAlpha(55)
-                : Theme.of(context).colorScheme.secondary,
-            borderRadius: BorderRadius.circular(5),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              InkWell(
-                onTap: !enableSubmit
-                    ? null
-                    : () async {
-                        await _triggerJob();
-                        // Timer.periodic(const Duration(milliseconds: 300), (timer) {
-                        //   Navigator.of(context).pop();
-                        // });
-                      },
-                child: Text('Submit Task',
-                    style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSecondary)),
-              ),
-              if (_isPosting)
-                const Padding(
-                  padding: EdgeInsets.only(left: 5),
-                  child: WgtPagWait(size: 21),
-                ),
-            ],
-          ),
+        WgtCommButton(
+          label: 'Submit Task',
+          enabled: enableSubmit,
+          onPressed: _triggerJob,
         ),
       ],
     );

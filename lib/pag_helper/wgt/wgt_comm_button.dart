@@ -49,8 +49,17 @@ class _WgtCommButtonState extends State<WgtCommButton> {
 
   @override
   Widget build(BuildContext context) {
-    // dev.log('WgtCommButton: build');
-    // dev.log('WgtCommButton: _isWaiting: $_isWaiting');
+    final colors = Theme.of(context).colorScheme;
+    final active = widget.enabled &&
+        widget.onPressed != null &&
+        !(widget.inComm ?? false) &&
+        !_isCoolingDown;
+    final face =
+        widget.faceColor ?? pagCallToActionFace.withAlpha(active ? 230 : 80);
+    final labelColor = pagCallToActionText ??
+        (Color.alphaBlend(face, colors.surface).computeLuminance() > 0.179
+            ? Colors.black
+            : Colors.white);
 
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -100,12 +109,7 @@ class _WgtCommButtonState extends State<WgtCommButton> {
             height: widget.height,
             padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 5),
             decoration: BoxDecoration(
-              color: widget.faceColor ??
-                  (widget.enabled &&
-                          !(widget.inComm ?? false) &&
-                          !_isCoolingDown
-                      ? pagCallToActionFace.withAlpha(230)
-                      : pagCallToActionFace.withAlpha(80)),
+              color: face,
               borderRadius: BorderRadius.circular(5),
             ),
             child: Row(
@@ -116,8 +120,7 @@ class _WgtCommButtonState extends State<WgtCommButton> {
                       widget.label,
                       style: widget.labelStyle ??
                           TextStyle(
-                            color: pagCallToActionText ??
-                                Theme.of(context).colorScheme.onSecondary,
+                            color: labelColor,
                             fontSize: 16,
                           ),
                     ),
@@ -126,7 +129,7 @@ class _WgtCommButtonState extends State<WgtCommButton> {
                     padding: const EdgeInsets.only(left: 8.0),
                     child: WgtPagWait(
                       size: 21,
-                      colorA: Theme.of(context).colorScheme.onSecondary,
+                      colorA: labelColor,
                     ),
                   )
               ],

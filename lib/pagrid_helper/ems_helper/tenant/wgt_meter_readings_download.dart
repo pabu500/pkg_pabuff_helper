@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:buff_helper/xt_ui/wdgt/wgt_pag_wait.dart';
 import 'package:download/download.dart';
 import 'package:material_ui/material_ui.dart';
 import 'tenant_meter_readings_csv.dart';
@@ -60,7 +61,7 @@ class _WgtMeterReadingsDownloadState extends State<WgtMeterReadingsDownload> {
             ? const SizedBox(
                 width: 20,
                 height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2))
+                child: WgtPagWait(size: 20))
             : const Icon(Icons.cloud_download),
       );
 }

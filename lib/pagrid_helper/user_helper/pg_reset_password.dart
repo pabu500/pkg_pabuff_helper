@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:buff_helper/xt_ui/wdgt/wgt_pag_wait.dart';
 import 'package:buff_helper/pag_helper/comm/comm_user_service.dart';
 import 'package:buff_helper/pag_helper/model/mdl_pag_app_config.dart';
 import 'package:buff_helper/pag_helper/wgt/user/wgt_update_password.dart';
@@ -201,7 +202,7 @@ class _PgResetPasswordState extends State<PgResetPassword> {
         }
       });
       return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
+        body: Center(child: WgtPagWait(size: 34)),
       );
     }
 

@@ -5,6 +5,7 @@ import 'wgt_tenant_mfd_dialog.dart';
 import 'wgt_tenant_reopen_dialog.dart';
 import 'wgt_tenant_termination_dialog.dart';
 
+import 'package:buff_helper/xt_ui/wdgt/wgt_pag_wait.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:buff_helper/pkg_buff_helper.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -416,7 +417,7 @@ class _TenantLcStatusState extends State<WgtPagTenantLcStatusOp> {
               child: SizedBox(
                 width: 18,
                 height: 18,
-                child: CircularProgressIndicator(),
+                child: WgtPagWait(size: 18),
               ),
             ),
           if (widget.enableEdit && _hasManualTargets)

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:loading_animation_widget/loading_animation_widget.dart';
 
 import '../xt_ui.dart';
+import 'wgt_pag_wait.dart';
 
 class xtWait extends StatelessWidget {
   xtWait({Key? key, this.color, this.size, this.anim}) : super(key: key);
@@ -21,8 +22,8 @@ class xtWait extends StatelessWidget {
         );
         break;
       case 'horizontalRotatingDots':
-        wait = LoadingAnimationWidget.horizontalRotatingDots(
-          color: color ?? xtLightGreen1,
+        wait = WgtPagWait(
+          colorA: color ?? xtLightGreen1,
           size: size ?? 21,
         );
         break;

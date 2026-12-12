@@ -1,5 +1,6 @@
 import 'dart:developer' as dev;
 
+import 'package:buff_helper/xt_ui/wdgt/wgt_pag_wait.dart';
 import 'package:buff_helper/pag_helper/comm/comm_ex.dart';
 import 'package:buff_helper/pag_helper/comm/pag_be_api_base.dart';
 import 'package:buff_helper/pag_helper/def_helper/dh_pag_item.dart';
@@ -447,7 +448,7 @@ class _WgtCreatePermission2State extends State<WgtCreatePermission2> {
     if (_loadingResourceTypes) {
       return const SizedBox(
         height: 50,
-        child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+        child: Center(child: WgtPagWait(size: 24)),
       );
     }
 
@@ -505,7 +506,7 @@ class _WgtCreatePermission2State extends State<WgtCreatePermission2> {
     if (_loadingResources) {
       return const SizedBox(
         height: 90,
-        child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+        child: Center(child: WgtPagWait(size: 24)),
       );
     }
     if (_resourceErrorText.isNotEmpty) {
