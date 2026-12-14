@@ -1,3 +1,4 @@
+import 'bill_write_notification.dart';
 import 'bill_collection_start.dart';
 import 'bill_payment_hold_controller.dart';
 import 'package:buff_helper/pag_helper/wgt/wgt_comm_button.dart';
@@ -223,7 +224,7 @@ class _WgtCreatePagCompositeBill2State
       });
 
       _paymentHold.reset();
-      widget.onCreated?.call();
+      notifyBillWrite(() => widget.onCreated?.call());
     } catch (err) {
       if (!mounted) return;
       dev.log('Error generating bill: $err');

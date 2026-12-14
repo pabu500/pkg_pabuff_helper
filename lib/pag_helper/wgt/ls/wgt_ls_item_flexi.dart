@@ -188,6 +188,18 @@ class WgtListSearchItemFlexi extends StatefulWidget {
   State<WgtListSearchItemFlexi> createState() => _WgtListSearchItemFlexiState();
 }
 
+// A sheet can outlive its list, even across a gap while page ACLs reload.
+// Keep the invalidation on this route only, without retaining disposed states.
+class _BillListRefresh {
+  VoidCallback? refresh;
+  bool pending = false;
+
+  void request() {
+    pending = true;
+    refresh?.call();
+  }
+}
+
 class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
   late final MdlPagUser? loggedInUser;
 
@@ -218,6 +230,65 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
   Map<String, dynamic> _queryMap = {};
 
   bool _itemUpdated = false;
+  _BillListRefresh? _billRefresh;
+
+  // Only onClosed needs to rebuild. The sheet may still signal a successful
+  // write after this State has gone away, so do not access widget or context.
+  void _markItemUpdated() => _itemUpdated = true;
+
+  void _onSheetClosed() {
+    if (!_itemUpdated) return;
+    _itemUpdated = false;
+    final refresh = _billRefresh;
+    if (refresh != null) {
+      refresh.request();
+    } else {
+      _refreshList();
+    }
+  }
+
+  void _refreshList() {
+    if (!mounted) return;
+    setState(() => _listContentRefreshKey = UniqueKey());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.itemKind != PagItemKind.bill) return;
+    final bucket = PageStorage.maybeOf(context);
+    if (bucket == null) return;
+    final id = (
+      _BillListRefresh,
+      widget.prefKey,
+      widget.listContextType,
+      widget.aclResLabel,
+      loggedInUser!.id,
+      json.encode(loggedInUser!.selectedScope.toScopeMap()),
+    );
+    final refresh =
+        bucket.readState(context, identifier: id) as _BillListRefresh? ??
+        _BillListRefresh();
+    if (identical(refresh, _billRefresh)) return;
+    _detachBillRefresh();
+    bucket.writeState(context, refresh, identifier: id);
+    _billRefresh = refresh;
+    refresh.refresh = _refreshList;
+    if (refresh.pending) _listContentRefreshKey = UniqueKey();
+  }
+
+  void _detachBillRefresh() {
+    final refresh = _billRefresh;
+    if (refresh != null && refresh.refresh == _refreshList) {
+      refresh.refresh = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _detachBillRefresh();
+    super.dispose();
+  }
 
   late final bool _legacyIsEditableByAcl;
 
@@ -313,6 +384,7 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
           ),
         );
 
+        if (!mounted) return;
         final listInfoListJson = result;
 
         List<Map<String, dynamic>> listInfoList = [];
@@ -412,9 +484,7 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
       // rebuild the finder widget after async call
       // to 'persist' the finder widget in the widget tree
       // and avoid additional rebuild due to the async call
-      setState(() {
-        _isFetchingListInfo = false;
-      });
+      if (mounted) setState(() => _isFetchingListInfo = false);
     }
   }
 
@@ -480,6 +550,8 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
 
     try {
       itemFindResult = await _readList(_queryMap);
+      if (!mounted) return;
+      _billRefresh?.pending = false;
 
       _paneResultKey = UniqueKey();
       List<Map<String, dynamic>> itemList = itemFindResult['item_list'];
@@ -506,9 +578,7 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
 
       rethrow;
     } finally {
-      setState(() {
-        _isFetchingItemList = false;
-      });
+      if (mounted) setState(() => _isFetchingItemList = false);
     }
   }
 
@@ -940,11 +1010,7 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                         listController: _selectedListController,
                         itemScopeMap: itemScopeMap,
                         itemInfoMap: item,
-                        onLocationUpdated: () {
-                          if (mounted) {
-                            setState(() => _listContentRefreshKey = UniqueKey());
-                          }
-                        },
+                        onLocationUpdated: _refreshList,
                         loadOrganizationLogo: itemType is PagOrgType
                             ? (id) => _fetchOrganizationLogo(id, itemType)
                             : null,
@@ -952,25 +1018,10 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                         validateTreeChildren: widget.validateTreeChildren,
                         customProperties: customProperties,
                         isEditableByAcl: isEditableByAcl,
-                        onClose: () {
-                          setState(() {
-                            _listContentRefreshKey = UniqueKey();
-                          });
-                        },
-                        onUpdate: () {
-                          setState(() {
-                            _itemUpdated = true;
-                          });
-                        },
+                        onClose: _refreshList,
+                        onUpdate: _markItemUpdated,
                       ),
-                      onClosed: () {
-                        if (_itemUpdated) {
-                          setState(() {
-                            _listContentRefreshKey = UniqueKey();
-                            _itemUpdated = false;
-                          });
-                        }
-                      },
+                      onClosed: _onSheetClosed,
                     );
                   },
                 ),
@@ -1146,16 +1197,8 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                           jobScopeLabel: scopeLabel,
                           listController: _selectedListController,
                           onScopeTreeUpdate: widget.onScopeTreeUpdate,
-                          onClose: () {
-                            setState(() {
-                              _listContentRefreshKey = UniqueKey();
-                            });
-                          },
-                          onUpdate: () {
-                            setState(() {
-                              _itemUpdated = true;
-                            });
-                          },
+                          onClose: _refreshList,
+                          onUpdate: _markItemUpdated,
                         );
                         break;
                       case PagItemKind.tariff:
@@ -1170,11 +1213,7 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                                 itemName: item['name'],
                                 itemLabel: item['label'] ?? '',
                                 itemScope: itemScope,
-                                onUpdate: () {
-                                  setState(() {
-                                    _itemUpdated = true;
-                                  });
-                                },
+                                onUpdate: _markItemUpdated,
                               )
                             : _selectedListController!.itemTypeEnum ==
                                     PagTariff.billingCostItem
@@ -1186,11 +1225,7 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                                     itemLabel: item['label'] ?? '',
                                     itemInfo: item,
                                     itemScope: itemScope,
-                                    onUpdate: () {
-                                      setState(() {
-                                        _itemUpdated = true;
-                                      });
-                                    },
+                                    onUpdate: _markItemUpdated,
                                   )
                                 : Container();
                       case PagItemKind.tenant:
@@ -1202,11 +1237,7 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                           itemName: item['name'],
                           itemLabel: item['label'] ?? '',
                           itemScope: itemScope,
-                          onUpdate: () {
-                            setState(() {
-                              _itemUpdated = true;
-                            });
-                          },
+                          onUpdate: _markItemUpdated,
                         );
                       case PagItemKind.device:
                         _selectedListController?.itemTypeEnum ==
@@ -1218,11 +1249,7 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                                 itemName: item['name'],
                                 itemLabel: item['label'] ?? '',
                                 itemScope: itemScope,
-                                onUpdate: () {
-                                  setState(() {
-                                    _itemUpdated = true;
-                                  });
-                                },
+                                onUpdate: _markItemUpdated,
                               )
                             : Container();
                         break;
@@ -1242,11 +1269,7 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                           itemLabel: item['label'] ?? '',
                           itemInfo: item,
                           itemScope: itemScope,
-                          onUpdate: () {
-                            setState(() {
-                              _itemUpdated = true;
-                            });
-                          },
+                          onUpdate: _markItemUpdated,
                         );
                         break;
                       default:
@@ -1256,14 +1279,7 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                     xtShowModelBottomSheet(
                       context,
                       opWidget,
-                      onClosed: () {
-                        if (_itemUpdated) {
-                          setState(() {
-                            _listContentRefreshKey = UniqueKey();
-                            _itemUpdated = false;
-                          });
-                        }
-                      },
+                      onClosed: _onSheetClosed,
                     );
                   },
                 ),
@@ -1324,20 +1340,9 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                   eptUpdateItemGroupItemAssignment:
                       PagUrlBase.eptUpdateRolePolicyList,
                   maxAssignmentCount: 1000,
-                  onUpdate: () {
-                    setState(() {
-                      _itemUpdated = true;
-                    });
-                  },
+                  onUpdate: _markItemUpdated,
                 ),
-                onClosed: () {
-                  if (_itemUpdated) {
-                    setState(() {
-                      _listContentRefreshKey = UniqueKey();
-                      _itemUpdated = false;
-                    });
-                  }
-                },
+                onClosed: _onSheetClosed,
               );
             },
           ),
@@ -1385,20 +1390,9 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                   eptUpdateItemGroupItemAssignment:
                       PagUrlBase.eptUpdatePolicyPermList,
                   maxAssignmentCount: 1000,
-                  onUpdate: () {
-                    setState(() {
-                      _itemUpdated = true;
-                    });
-                  },
+                  onUpdate: _markItemUpdated,
                 ),
-                onClosed: () {
-                  if (_itemUpdated) {
-                    setState(() {
-                      _listContentRefreshKey = UniqueKey();
-                      _itemUpdated = false;
-                    });
-                  }
-                },
+                onClosed: _onSheetClosed,
               );
             },
           ),
@@ -1749,23 +1743,9 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                                 item['lc_status'] == 'pv'
                             ? const ['generated', 'released']
                             : const ['generated'],
-                        onUpdate: () {
-                          setState(() {
-                            _itemUpdated = true;
-                          });
-                        },
+                        onUpdate: _markItemUpdated,
                       ),
-                      onClosed: () async {
-                        // Map<String, dynamic> itemFindResult =
-                        //     await _getItemList();
-                        // widget.onResult?.call(itemFindResult);
-                        if (_itemUpdated) {
-                          setState(() {
-                            _listContentRefreshKey = UniqueKey();
-                            _itemUpdated = false;
-                          });
-                        }
-                      },
+                      onClosed: _onSheetClosed,
                     );
                   },
             child: Icon(
@@ -1844,19 +1824,8 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
           regFresh: (doRefreshItem) {
             item['is_comm'] = doRefreshItem;
           },
-          onUpdate: () {
-            setState(() {
-              _itemUpdated = true;
-            });
-          },
-          onClosed: () async {
-            if (_itemUpdated) {
-              setState(() {
-                _listContentRefreshKey = UniqueKey();
-                _itemUpdated = false;
-              });
-            }
-          },
+          onUpdate: _markItemUpdated,
+          onClosed: _onSheetClosed,
         );
       },
     );
@@ -2059,11 +2028,24 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
       }
     }
 
-    if (_listContentRefreshKey != null) {
-      if (_listContentRefreshKey != _listKey) {
-        _listKey = _listContentRefreshKey;
+    if (_listContentRefreshKey != null && _listContentRefreshKey != _listKey) {
+      _listKey = _listContentRefreshKey;
+      if (_billRefresh != null && _queryMap.isEmpty) {
+        // A replacement list has no last search. Let its finder build the
+        // initial query using the current scope, filters and permissions.
+        _finderRefreshKey = _listKey;
+      } else {
         Future.delayed(const Duration(milliseconds: 100), () async {
-          await _getItemList();
+          if (!mounted) return;
+          try {
+            await _getItemList();
+          } catch (error, stack) {
+            dev.log('List refresh failed', error: error, stackTrace: stack);
+            if (mounted) {
+              _billRefresh?.pending = false;
+              setState(() => _errorText = 'Error refreshing item information');
+            }
+          }
         });
       }
     }
@@ -2170,7 +2152,8 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                   key: _finderRefreshKey, //_listContentRefreshKey,
                   enableSearch: widget.enableSearch,
                   initialNoR: widget.initialNoR,
-                  loadOnInit: widget.loadOnInit,
+                  loadOnInit: widget.loadOnInit ||
+                      (_billRefresh?.pending == true && _queryMap.isEmpty),
                   width: widget.width,
                   widthOffset: widget.widthOffset,
                   loggedInUser: loggedInUser!,
@@ -2203,20 +2186,25 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                   aclResLabel: widget.aclResLabel,
                   aclListOperation: widget.aclListOperation,
                   onSearching: () {
+                    if (!mounted) return;
                     setState(() {
                       _isFetchingItemList = true;
                     });
                     widget.onSearching?.call();
                   },
                   onClearSearch: () {
+                    if (!mounted) return;
                     widget.onSearching?.call();
                     _resetFinder();
                   },
                   onModified: () {
+                    if (!mounted) return;
                     widget.onSearching?.call();
                     _resetFinder();
                   },
                   onResult: (Map<String, dynamic> itemFindResult) {
+                    if (!mounted) return;
+                    _billRefresh?.pending = false;
                     if (itemFindResult['error'] != null) {
                       setState(() {
                         _isFetchingItemList = false;
@@ -2278,10 +2266,6 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                     } else {
                       _showEmptyResult = false;
                     }
-                    _isFetchingItemList = false;
-                  });
-
-                  setState(() {
                     _isFetchingItemList = false;
                   });
 
@@ -2361,16 +2345,10 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
         tooltip: 'Create ${widget.itemKind.name}',
         icon: Icon(Icons.add, color: buttonColor),
         onPressed: () {
-          bool itemCreated = false;
           xtShowModelBottomSheet(
             context,
-            createItemBuilder(() => itemCreated = true),
-            onClosed: () {
-              if (!mounted || !itemCreated) return;
-              setState(() {
-                _listContentRefreshKey = UniqueKey();
-              });
-            },
+            createItemBuilder(_markItemUpdated),
+            onClosed: _onSheetClosed,
           );
         },
       );
@@ -2399,20 +2377,9 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                 appConfig: widget.appConfig,
                 loggedInUser: loggedInUser!,
                 itemTypeEnum: _selectedListController?.itemTypeEnum,
-                onCreated: () {
-                  setState(() {
-                    _itemUpdated = true;
-                  });
-                },
+                onCreated: _markItemUpdated,
               ),
-              onClosed: () async {
-                if (_itemUpdated) {
-                  setState(() {
-                    _listContentRefreshKey = UniqueKey();
-                    _itemUpdated = false;
-                  });
-                }
-              },
+              onClosed: _onSheetClosed,
             );
             break;
           case PagItemKind.role:
@@ -2421,20 +2388,9 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
               WgtCreateRole(
                 appConfig: widget.appConfig,
                 loggedInUser: loggedInUser!,
-                onCreated: () {
-                  setState(() {
-                    _itemUpdated = true;
-                  });
-                },
+                onCreated: _markItemUpdated,
               ),
-              onClosed: () async {
-                if (_itemUpdated) {
-                  setState(() {
-                    _listContentRefreshKey = UniqueKey();
-                    _itemUpdated = false;
-                  });
-                }
-              },
+              onClosed: _onSheetClosed,
             );
             break;
           case PagItemKind.user:
@@ -2443,20 +2399,9 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
               WgtCreateUser2(
                 appConfig: widget.appConfig,
                 loggedInUser: loggedInUser!,
-                onCreated: () {
-                  setState(() {
-                    _itemUpdated = true;
-                  });
-                },
+                onCreated: _markItemUpdated,
               ),
-              onClosed: () async {
-                if (_itemUpdated) {
-                  setState(() {
-                    _listContentRefreshKey = UniqueKey();
-                    _itemUpdated = false;
-                  });
-                }
-              },
+              onClosed: _onSheetClosed,
             );
             break;
           case PagItemKind.scope:
@@ -2467,20 +2412,9 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                 loggedInUser: loggedInUser!,
                 itemTypeEnum: _selectedListController?.itemTypeEnum,
                 onScopeTreeUpdate: widget.onScopeTreeUpdate,
-                onCreated: () {
-                  setState(() {
-                    _itemUpdated = true;
-                  });
-                },
+                onCreated: _markItemUpdated,
               ),
-              onClosed: () async {
-                if (_itemUpdated) {
-                  setState(() {
-                    _listContentRefreshKey = UniqueKey();
-                    _itemUpdated = false;
-                  });
-                }
-              },
+              onClosed: _onSheetClosed,
             );
             break;
           case PagItemKind.meterGroup:
@@ -2490,20 +2424,9 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                 appConfig: widget.appConfig,
                 loggedInUser: loggedInUser!,
                 serviceType: MeterGroupServiceType.ems,
-                onCreated: () {
-                  setState(() {
-                    _itemUpdated = true;
-                  });
-                },
+                onCreated: _markItemUpdated,
               ),
-              onClosed: () async {
-                if (_itemUpdated) {
-                  setState(() {
-                    _listContentRefreshKey = UniqueKey();
-                    _itemUpdated = false;
-                  });
-                }
-              },
+              onClosed: _onSheetClosed,
             );
             break;
           case PagItemKind.tariff:
@@ -2513,20 +2436,9 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                 appConfig: widget.appConfig,
                 loggedInUser: loggedInUser!,
                 itemTypeEnum: _selectedListController?.itemTypeEnum,
-                onCreated: () {
-                  setState(() {
-                    _itemUpdated = true;
-                  });
-                },
+                onCreated: _markItemUpdated,
               ),
-              onClosed: () async {
-                if (_itemUpdated) {
-                  setState(() {
-                    _listContentRefreshKey = UniqueKey();
-                    _itemUpdated = false;
-                  });
-                }
-              },
+              onClosed: _onSheetClosed,
             );
             break;
           case PagItemKind.org:
@@ -2536,20 +2448,9 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                 appConfig: widget.appConfig,
                 loggedInUser: loggedInUser!,
                 itemTypeEnum: _selectedListController?.itemTypeEnum,
-                onCreated: () {
-                  setState(() {
-                    _itemUpdated = true;
-                  });
-                },
+                onCreated: _markItemUpdated,
               ),
-              onClosed: () async {
-                if (_itemUpdated) {
-                  setState(() {
-                    _listContentRefreshKey = UniqueKey();
-                    _itemUpdated = false;
-                  });
-                }
-              },
+              onClosed: _onSheetClosed,
             );
             break;
           case PagItemKind.resourceType:
@@ -2558,20 +2459,9 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
               WgtCreateResourceType(
                 appConfig: widget.appConfig,
                 loggedInUser: loggedInUser!,
-                onCreated: () {
-                  setState(() {
-                    _itemUpdated = true;
-                  });
-                },
+                onCreated: _markItemUpdated,
               ),
-              onClosed: () async {
-                if (_itemUpdated) {
-                  setState(() {
-                    _listContentRefreshKey = UniqueKey();
-                    _itemUpdated = false;
-                  });
-                }
-              },
+              onClosed: _onSheetClosed,
             );
             break;
           case PagItemKind.acl:
@@ -2581,20 +2471,9 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                 appConfig: widget.appConfig,
                 loggedInUser: loggedInUser!,
                 itemTypeEnum: _selectedListController?.itemTypeEnum,
-                onCreated: () {
-                  setState(() {
-                    _itemUpdated = true;
-                  });
-                },
+                onCreated: _markItemUpdated,
               ),
-              onClosed: () async {
-                if (_itemUpdated) {
-                  setState(() {
-                    _listContentRefreshKey = UniqueKey();
-                    _itemUpdated = false;
-                  });
-                }
-              },
+              onClosed: _onSheetClosed,
             );
             break;
           case PagItemKind.bill:
@@ -2604,20 +2483,9 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                 appConfig: widget.appConfig,
                 pagAppContext: widget.pagAppContext!,
                 loggedInUser: loggedInUser!,
-                onCreated: () {
-                  setState(() {
-                    _itemUpdated = true;
-                  });
-                },
+                onCreated: _markItemUpdated,
               ),
-              onClosed: () async {
-                if (_itemUpdated) {
-                  setState(() {
-                    _listContentRefreshKey = UniqueKey();
-                    _itemUpdated = false;
-                  });
-                }
-              },
+              onClosed: _onSheetClosed,
             );
           default:
             break;
@@ -2705,6 +2573,7 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
       aclListOperation: widget.aclListOperation,
       allowColumnCustomization: _allowColumnCustomization,
       onResult: (Map<String, dynamic> result) {
+        if (!mounted) return;
         if (result['query_map'] is Map) {
           _queryMap = Map<String, dynamic>.from(result['query_map']);
           _currentPage =

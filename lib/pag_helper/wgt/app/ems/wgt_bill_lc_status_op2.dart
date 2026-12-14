@@ -1,3 +1,4 @@
+import 'bill_write_notification.dart';
 import 'package:buff_helper/pag_helper/def_helper/dh_pag_bill.dart';
 import 'package:buff_helper/pkg_buff_helper.dart';
 import 'dart:developer' as dev;
@@ -82,6 +83,7 @@ class _WgtPagBillLcStatusOp2State extends State<WgtPagBillLcStatusOp2> {
             operation: '',
           ));
       dev.log('Bill Lc Status update result: $result');
+      if (!mounted) return;
       final newStatus = result['lc_status'];
       PagBillingLcStatus updatedStatus = PagBillingLcStatus.byValue(newStatus);
       setState(() {
@@ -90,7 +92,7 @@ class _WgtPagBillLcStatusOp2State extends State<WgtPagBillLcStatusOp2> {
           widget.billInfo['audit_label'] = result['audit_label'];
         }
       });
-      widget.onCommitted?.call(updatedStatus);
+      notifyBillWrite(() => widget.onCommitted?.call(updatedStatus));
     } catch (e) {
       dev.log('Error committing LC status: $e');
 

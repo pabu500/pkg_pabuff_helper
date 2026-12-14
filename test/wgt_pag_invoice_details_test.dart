@@ -269,8 +269,8 @@ void main() {
             );
             TextStyle? styleOf(String text) =>
                 tester.widget<Text>(find.text(text)).style;
-            expect(styleOf('Invoice details'), styleOf('Cycle Total'));
-            expect(styleOf('Tariff notes'), styleOf('Cycle Total'));
+            expect(styleOf('Invoice details'), styleOf('Total Current Charge'));
+            expect(styleOf('Tariff notes'), styleOf('Total Current Charge'));
             for (final heading in [
               'Payer',
               'Premises',
