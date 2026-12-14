@@ -25,6 +25,8 @@ import '../../def_helper/dh_pag_tenant.dart';
 import '../../def_helper/dh_list.dart';
 import '../wgt_list_column_customize2.dart';
 import '../wgt_list_column_customize.dart';
+import '../../../xt_ui/wdgt/file/wgt_save_table.dart';
+import 'tenant_bill_columns.dart';
 
 class WgtPagEditCommitList extends StatefulWidget {
   const WgtPagEditCommitList({
@@ -127,6 +129,14 @@ class WgtPagEditCommitList extends StatefulWidget {
 }
 
 class _WgtPagEditCommitListState extends State<WgtPagEditCommitList> {
+  bool get _tenantBills => isTenantBillList(
+    widget.appConfig?.portalType,
+    widget.itemKind,
+    widget.listContextType,
+  );
+
+  late List<MdlListColController> _displayColumns;
+
   static const double _minIndexWidth = 21;
   static const double _indexHorizontalPadding = 8;
 
@@ -281,6 +291,16 @@ class _WgtPagEditCommitListState extends State<WgtPagEditCommitList> {
     _postCommitRows.addAll(_rows);
   }
 
+  double _columnWidth(MdlListColController column) {
+    // The portal shows ISO dates without the time portion.
+    if (_tenantBills &&
+        (column.colKey == 'from_timestamp' ||
+            column.colKey == 'to_timestamp')) {
+      return 110;
+    }
+    return column.colWidth;
+  }
+
   double getListWidth() {
     if (widget.width != null) {
       return widget.width!;
@@ -291,9 +311,9 @@ class _WgtPagEditCommitListState extends State<WgtPagEditCommitList> {
     //     width += item['width'];
     //   }
     // }
-    for (var item in widget.listController.listColControllerList) {
+    for (var item in _displayColumns) {
       if (item.showColumn && !item.hidden) {
-        width += item.colWidth;
+        width += _columnWidth(item);
       }
     }
     return width;
@@ -301,6 +321,125 @@ class _WgtPagEditCommitListState extends State<WgtPagEditCommitList> {
 
   @override
   Widget build(BuildContext context) {
+    final columns = widget.listController.listColControllerList;
+    _displayColumns = _tenantBills ? tenantBillColumns(columns) : columns;
+    if (_tenantBills) {
+      if (MediaQuery.sizeOf(context).width < 600)
+        return _buildTenantBillCards();
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: _buildTable(),
+      );
+    }
+    return _buildTable();
+  }
+
+  Widget _tenantBillField(
+    MdlListColController column,
+    Map<String, dynamic> row,
+    double width,
+  ) {
+    final value = row[column.colKey];
+    return SizedBox(
+      width: width,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(column.colTitle, style: Theme.of(context).textTheme.labelSmall),
+          if (column.colWidgetType == PagColWidgetType.CUSTOM)
+            ?column.getCustomWidget?.call(row, _rows)
+          else if (column.colWidgetType == PagColWidgetType.TAG)
+            getTag2(
+              row: row,
+              configItem: column.toJson(),
+              tagText: value?.toString() ?? '',
+              width: width,
+            )
+          else
+            SelectableText(tenantBillText(column, value)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTenantBillCards() {
+    if (widget.isFetching) return const Center(child: WgtPagWait());
+    return Column(
+      children: [
+        for (final row in _rows)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  const gap = 12.0;
+                  final count = (constraints.maxWidth / 144).floor().clamp(
+                    1,
+                    5,
+                  );
+                  final width =
+                      (constraints.maxWidth - (count - 1) * gap) / count;
+                  return Wrap(
+                    spacing: gap,
+                    runSpacing: gap,
+                    children: [
+                      for (final column in _displayColumns)
+                        _tenantBillField(column, row, width),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        Row(
+          children: [
+            WgtSaveTable(
+              getList: _getCsvList,
+              fileName: makeReportName(widget.listPrefix, null, null, null),
+            ),
+            PopupMenuButton<MdlListColController>(
+              tooltip: 'Sort bills',
+              icon: const Icon(Icons.sort),
+              itemBuilder: (context) => [
+                for (final column in _displayColumns)
+                  if (column.showSort)
+                    PopupMenuItem(value: column, child: Text(column.colTitle)),
+              ],
+              onSelected: (column) => _sortColumn(
+                column,
+                column.sortOrder == 'asc' ? 'desc' : 'asc',
+              ),
+            ),
+            Expanded(
+              child: getPagenationBar(
+                context,
+                _rows.length,
+                widget.maxRowsPerPage,
+                widget.totalCount,
+                widget.currentPage,
+                widget.onPreviousPage,
+                widget.onNextPage,
+                widget.onClickPage,
+                narrow: true,
+                getCsv: _getCsvList,
+                onLoaded: _loadRows,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  void _sortColumn(MdlListColController item, String sortOrder) {
+    for (final column in widget.listController.listColControllerList) {
+      column.sortOrder = '';
+    }
+    item.sortOrder = sortOrder;
+    if (sortOrder.isNotEmpty) _sortList(item.colKey, sortOrder == 'asc');
+  }
+
+  Widget _buildTable() {
     double itemExt = widget.itemExt;
 
     _width = widget.width ?? getListWidth();
@@ -445,7 +584,7 @@ class _WgtPagEditCommitListState extends State<WgtPagEditCommitList> {
       ),
     );
 
-    for (var item in widget.listController.listColControllerList) {
+    for (var item in _displayColumns) {
       if (widget.colKeyShowList.isNotEmpty &&
           !widget.colKeyShowList.contains(item.colKey)) {
         continue;
@@ -473,17 +612,7 @@ class _WgtPagEditCommitListState extends State<WgtPagEditCommitList> {
         suffix.add(
           WgtListSortIcon(
             sortOrder: item.sortOrder,
-            onSort: (sortOrder) {
-              for (MdlListColController colCtrl
-                  in widget.listController.listColControllerList) {
-                colCtrl.sortOrder = '';
-              }
-              item.sortOrder = sortOrder;
-              if (sortOrder.isEmpty) {
-                return;
-              }
-              _sortList(item.colKey, sortOrder == 'asc' ? true : false);
-            },
+            onSort: (sortOrder) => _sortColumn(item, sortOrder),
           ),
         );
       }
@@ -506,7 +635,7 @@ class _WgtPagEditCommitListState extends State<WgtPagEditCommitList> {
       listHeader.add(
         Evs2ListText(
           originalFullText: item.colTitle,
-          width: item.colWidth,
+          width: _columnWidth(item),
           style: listHeaderStyle,
           suffix: suffix,
         ),
@@ -563,7 +692,7 @@ class _WgtPagEditCommitListState extends State<WgtPagEditCommitList> {
           )
         : Container();
     // for (Map<String, dynamic> configItem in _listConfig) {
-    for (var ctrlItem in widget.listController.listColControllerList) {
+    for (var ctrlItem in _displayColumns) {
       if (!ctrlItem.showColumn) {
         continue;
       }
@@ -612,7 +741,7 @@ class _WgtPagEditCommitListState extends State<WgtPagEditCommitList> {
       // }
 
       //check width
-      double width = ctrlItem.colWidth;
+      double width = _columnWidth(ctrlItem);
       //check item editable
       // NOTE: col editable not set here
       // bool itemEditable = false;
@@ -689,7 +818,9 @@ class _WgtPagEditCommitListState extends State<WgtPagEditCommitList> {
 
       String originalFullText = '';
       if (row[ctrlItem.colKey] != null) {
-        originalFullText = ctrlItem.formatDisplayValue(row[ctrlItem.colKey]);
+        originalFullText = _tenantBills
+            ? tenantBillText(ctrlItem, row[ctrlItem.colKey])
+            : ctrlItem.formatDisplayValue(row[ctrlItem.colKey]);
         // if (ctrlItem['prefix'] != null) {
         //   originalFullText = ctrlItem['prefix'] + originalFullText;
         // }

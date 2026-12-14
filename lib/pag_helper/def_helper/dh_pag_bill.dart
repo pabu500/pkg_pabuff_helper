@@ -89,7 +89,6 @@ enum PagBillPaymentStatus {
   pp('Partial Payment', 'pp', 'pp', Colors.orangeAccent),
   unKnown('Unknown', 'unknown', 'unkn', Colors.grey),
   ;
-  // overDue('Overdue', 'overdue', 'od', Colors.red);
 
   const PagBillPaymentStatus([this.label, this.value, this.tag, this.color]);
 
@@ -130,7 +129,7 @@ enum PagBillPaymentStatus {
 
 enum PagBillDueStatus {
   normal('Normal', 'normal', 'norm', Colors.green),
-  overDue('Overdue', 'overdue', 'od', Colors.red),
+  overDue('Overdue', 'overdue', 'overdue', Colors.red),
   unKnown('Unknown', 'unknown', 'unkn', Colors.grey),
   ;
 
@@ -161,6 +160,8 @@ enum PagBillDueStatus {
   }
 
   static PagBillDueStatus byTag(String tag) {
+    // Accept the previous tag when reading older data.
+    if (tag == 'od') return PagBillDueStatus.overDue;
     for (var type in values) {
       if (type.tag == tag) {
         return type;
