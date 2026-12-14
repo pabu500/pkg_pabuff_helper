@@ -2668,6 +2668,12 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                 listContextType: widget.listContextType,
               );
 
+    // Tenant Bill handles its own responsive table and cards in the same list.
+    final tenantBills = isTenantBillList(
+      widget.appConfig.portalType,
+      widget.itemKind,
+      widget.listContextType,
+    );
     final pane = WgtListPane(
       key: _paneResultKey,
       appConfig: widget.appConfig,
@@ -2679,7 +2685,7 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
       onSearching: () => widget.onSearching?.call(),
       listContextType: widget.listContextType,
       queryMap: _queryMap,
-      displayMode: widget.isCompactFinder ? 'card' : 'table',
+      displayMode: widget.isCompactFinder && !tenantBills ? 'card' : 'table',
       totalItemCount: _totalItemCount,
       listController: _selectedListController!,
       getPaneWidget: widget.getPaneWidget,
@@ -2703,10 +2709,7 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
         widget.onResult?.call(result);
       },
     );
-    if (isTenantBillList(widget.appConfig.portalType, widget.itemKind,
-        widget.listContextType)) {
-      return pane;
-    }
+    if (tenantBills) return pane;
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Padding(

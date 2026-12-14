@@ -291,6 +291,16 @@ class _WgtPagEditCommitListState extends State<WgtPagEditCommitList> {
     _postCommitRows.addAll(_rows);
   }
 
+  double _columnWidth(MdlListColController column) {
+    // The portal shows ISO dates without the time portion.
+    if (_tenantBills &&
+        (column.colKey == 'from_timestamp' ||
+            column.colKey == 'to_timestamp')) {
+      return 110;
+    }
+    return column.colWidth;
+  }
+
   double getListWidth() {
     if (widget.width != null) {
       return widget.width!;
@@ -303,7 +313,7 @@ class _WgtPagEditCommitListState extends State<WgtPagEditCommitList> {
     // }
     for (var item in _displayColumns) {
       if (item.showColumn && !item.hidden) {
-        width += item.colWidth;
+        width += _columnWidth(item);
       }
     }
     return width;
@@ -314,10 +324,11 @@ class _WgtPagEditCommitListState extends State<WgtPagEditCommitList> {
     final columns = widget.listController.listColControllerList;
     _displayColumns = _tenantBills ? tenantBillColumns(columns) : columns;
     if (_tenantBills) {
-      return LayoutBuilder(
-        builder: (context, constraints) => constraints.maxWidth < getListWidth()
-            ? _buildTenantBillCards()
-            : _buildTable(),
+      if (MediaQuery.sizeOf(context).width < 600)
+        return _buildTenantBillCards();
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: _buildTable(),
       );
     }
     return _buildTable();
@@ -624,7 +635,7 @@ class _WgtPagEditCommitListState extends State<WgtPagEditCommitList> {
       listHeader.add(
         Evs2ListText(
           originalFullText: item.colTitle,
-          width: item.colWidth,
+          width: _columnWidth(item),
           style: listHeaderStyle,
           suffix: suffix,
         ),
@@ -730,7 +741,7 @@ class _WgtPagEditCommitListState extends State<WgtPagEditCommitList> {
       // }
 
       //check width
-      double width = ctrlItem.colWidth;
+      double width = _columnWidth(ctrlItem);
       //check item editable
       // NOTE: col editable not set here
       // bool itemEditable = false;

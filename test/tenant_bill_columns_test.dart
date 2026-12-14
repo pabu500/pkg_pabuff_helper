@@ -111,6 +111,13 @@ Widget _list(
   );
 }
 
+void _setScreen(WidgetTester tester, Size size) {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
@@ -160,12 +167,11 @@ void main() {
     );
   });
 
-  for (final width in [1600.0, 360.0]) {
+  for (final width in [1600.0, 1200.0, 360.0]) {
     testWidgets('Tenant Bill shows all ten fields in order at width $width', (
       tester,
     ) async {
-      await tester.binding.setSurfaceSize(Size(width, 950));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      _setScreen(tester, Size(width, 950));
       var next = false;
       await tester.pumpWidget(
         _list(PagPortalType.pagEmsTp, next: () => next = true),
@@ -175,7 +181,7 @@ void main() {
       expect(find.text('25.00'), findsNothing);
       expect(find.text('od'), findsNothing);
       expect(
-        width > 1200
+        width >= 600
             ? tester
                   .widgetList<Evs2ListText>(find.byType(Evs2ListText))
                   .map((t) => t.originalFullText)
@@ -208,6 +214,43 @@ void main() {
     });
   }
 
+  testWidgets('only a narrow screen switches Tenant Bill to cards', (
+    tester,
+  ) async {
+    _setScreen(tester, const Size(1024, 500));
+    await tester.pumpWidget(_list(PagPortalType.pagEmsTp));
+    for (final size in const [
+      Size(1024, 500),
+      Size(600, 900),
+      Size(599, 900),
+      Size(1246, 900),
+    ]) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final narrow = size.width < 600;
+      expect(find.byType(Evs2ListText), narrow ? findsNothing : findsWidgets);
+      expect(
+        find.byTooltip('Sort bills'),
+        narrow ? findsOneWidget : findsNothing,
+      );
+      if (!narrow) {
+        final scroller = find.byWidgetPredicate(
+          (w) =>
+              w is SingleChildScrollView &&
+              w.scrollDirection == Axis.horizontal,
+        );
+        expect(scroller, findsOneWidget);
+        await tester.drag(scroller, const Offset(-800, 0));
+        await tester.pumpAndSettle();
+        expect(
+          tester.getRect(find.text('19.95')).right,
+          lessThanOrEqualTo(size.width),
+        );
+      }
+    }
+  });
+
   testWidgets('normal status keeps its existing tag', (tester) async {
     await tester.pumpWidget(_list(PagPortalType.pagEmsTp, status: 'normal'));
     expect(find.text('norm'), findsOneWidget);
@@ -216,6 +259,7 @@ void main() {
   testWidgets('phone sorting passes the original date key to the server', (
     tester,
   ) async {
+    _setScreen(tester, const Size(360, 800));
     final sorts = <String>[];
     await tester.pumpWidget(
       _list(
@@ -235,8 +279,7 @@ void main() {
   testWidgets('console shows overdue and keeps its columns and timestamps', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(1600, 900));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    _setScreen(tester, const Size(1600, 900));
     await tester.pumpWidget(_list(PagPortalType.pagConsole));
     await tester.pumpAndSettle();
     expect(find.text('25.00'), findsOneWidget);
