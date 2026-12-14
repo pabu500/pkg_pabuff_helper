@@ -394,6 +394,44 @@ void main() {
     expect(draft!['to_timestamp'], DateTime(2028, 3, 1).toString());
   });
 
+  testWidgets('Change meters opens manual billing for the affected tenant', (tester) async {
+    await http.runWithClient(
+      () async {
+        await _pump(
+          tester,
+          WgtCreatePagCompositeBill2(
+            appConfig: _config,
+            pagAppContext: _context,
+            loggedInUser: _user,
+            manualTenant: _tenant,
+          ),
+        );
+        final finder = tester.widget<WgtListSearchItemFlexi>(
+          find.byType(WgtListSearchItemFlexi),
+        );
+        expect(finder.loadOnInit, isTrue);
+        expect(finder.initialFilterMap, {'id': '7', 'name': 'test-tenant'});
+        finder.onResult!({
+          'item_list': [
+            {..._tenant, 'id': '77'},
+            _tenant,
+          ],
+        });
+        await tester.pump();
+        await tester.tap(find.text('Add Singular Bill'));
+        await tester.pump();
+        final period = tester.widget<WgtCreatePagSingularBill2>(
+          find.byType(WgtCreatePagSingularBill2),
+        );
+        expect(period.tenantInfo['id'], '7');
+        await _setMonth(tester, 1);
+        expect(_lookup(), findsOneWidget);
+      },
+      () => MockClient((request) async =>
+          _result('payment_hold_access', {'is_authorized': false})),
+    );
+  });
+
   testWidgets('Gen3 posts all required meter intervals once at bill level', (
     tester,
   ) async {

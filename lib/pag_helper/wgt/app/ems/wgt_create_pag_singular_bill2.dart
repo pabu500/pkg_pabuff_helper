@@ -38,6 +38,7 @@ class WgtCreatePagSingularBill2 extends StatefulWidget {
     required this.fromDateTime,
     required this.toDateTime,
     required this.singularBillKey,
+    this.initialManual = false,
     this.width,
     this.sidePadding = const EdgeInsets.only(left: 0, right: 60),
     this.onChanged,
@@ -50,6 +51,7 @@ class WgtCreatePagSingularBill2 extends StatefulWidget {
   final DateTime? fromDateTime;
   final DateTime? toDateTime;
   final UniqueKey singularBillKey;
+  final bool initialManual;
   final double? width;
   final EdgeInsets sidePadding;
   final Function(UniqueKey, Map<String, dynamic>)? onChanged;
@@ -90,7 +92,7 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
   int _totalTarriffPackageCount = 0;
   String _errorTextTp = '';
 
-  bool _useAutoUsage = true;
+  late bool _useAutoUsage = !widget.initialManual;
   bool _useAssignedTps = true;
 
   bool _durationOK = false;

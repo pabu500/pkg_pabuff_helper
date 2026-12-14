@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
+
 import 'dart:developer' as dev;
 
 import 'package:buff_helper/pag_helper/def_helper/dh_pag_tenant.dart';
@@ -24,11 +25,15 @@ import '../../../def_helper/dh_ems_meter_allocation.dart';
 import '../../../model/mdl_pag_app_config.dart';
 import '../../../model/mdl_pag_app_context.dart';
 import '../../wgt_comm_button.dart';
+import '../../../../xt_ui/style/xt_colors.dart';
+import '../../../../xt_ui/wdgt/show_model_bottom_sheet.dart';
+import 'wgt_change_meters.dart';
 
 class WgtEmsMeterGroupAssignment extends StatefulWidget {
   const WgtEmsMeterGroupAssignment({
     super.key,
     required this.appContext,
+    this.manualBillingBuilder,
     required this.appConfig,
     required this.strItemGroupIndex,
     required this.itemName,
@@ -41,6 +46,7 @@ class WgtEmsMeterGroupAssignment extends StatefulWidget {
   });
 
   final MdlPagAppContext appContext;
+  final Widget Function(MeterRow tenant)? manualBillingBuilder;
   final MdlPagAppConfig appConfig;
   final String strItemGroupIndex;
   final String itemName;
@@ -63,7 +69,7 @@ class _WgtEmsMeterGroupAssignmentState
   final double width = 395.0;
 
   bool _isScopeMatchingListFetching = false;
-  bool _isScopeMathingItemListFetched = false;
+  bool _isScopeMatchingItemListFetched = false;
   bool _modified = false;
   String _fetchErrorText = '';
 
@@ -80,6 +86,165 @@ class _WgtEmsMeterGroupAssignmentState
   bool _isAllAssignmentInfoFetched = false;
   String _assignmentType = '';
   Map<String, dynamic>? _currentTenantInfo;
+
+  MeterRow? _changeInfo;
+  MeterChangeResult? _changeResult;
+  bool get _billed => _changeInfo?['billed'] == true;
+  List<MeterRow> get _active =>
+      List<MeterRow>.from(_changeInfo?['active'] ?? []);
+  List<MeterRow> get _ended => List<MeterRow>.from(_changeInfo?['ended'] ?? []);
+
+  Future<MeterRow> _changeRequest([MeterRow? change]) async {
+    final user = loggedInUser!;
+    final op = change == null ? 'read' : 'update';
+    return await ex(
+      endpoint: change == null
+          ? PagUrlBase.eptChangeMeterInfo
+          : PagUrlBase.eptChangeMeters,
+      crudType: op,
+      opStr: change == null ? 'read meter changes' : 'change meters',
+      user: user,
+      structuredErrors: true,
+      appConfig: widget.appConfig,
+      queryMap: {
+        'scope': user.selectedScope.toScopeMap(),
+        'meter_group_id': widget.strItemGroupIndex,
+        if (change != null) 'tenant_id': _currentTenantInfo!['id'].toString(),
+        ...?change,
+      },
+      svcClaim: MdlPagSvcClaim(
+        username: user.username,
+        userId: user.id,
+        roleId: user.selectedRole?.id,
+        roleName: user.selectedRole?.name,
+        roleLabel: user.selectedRole?.label,
+        scope: '',
+        target: '',
+        operation: op,
+      ),
+    ).timeout(const Duration(seconds: 60)) as MeterRow;
+  }
+
+  Future<void> _changeMeters() async {
+    final activeIds = _active.map((m) => m['item_id'].toString()).toSet();
+    final result = await showDialog<MeterChangeResult>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => WgtChangeMeters(
+        groupName: widget.itemName,
+        info: _changeInfo!,
+        candidates: [
+          for (final m in _itemGroupScopeMatchingItemList!)
+            if (!activeIds.contains(m['item_id'].toString()) &&
+                m['meter_type']?.toString().toLowerCase() ==
+                    widget.meterType.toLowerCase())
+              m,
+        ],
+        submit: _changeRequest,
+      ),
+    );
+    if (!mounted || result == null) return;
+    _changeResult = result;
+    _reload();
+  }
+
+  void _reload() {
+    setState(() {
+      _itemSnFilterController.clear();
+      _itemSnFilterStr = '';
+      _changeInfo = null;
+      _fetchErrorText = '';
+      _isScopeMatchingItemListFetched = false;
+      _isAllAssignmentInfoFetched = false;
+      _itemGroupScopeMatchingItemList = null;
+      _scopeMismatchItemList = null;
+    });
+    _doAutoPopulate();
+  }
+
+  Widget _notice() {
+    final theme = Theme.of(context);
+    final result = _changeResult;
+    if (result == null) {
+      return Text(
+        'Meter group assignments are read-only (used by billing). Use Change meters… to replace, remove or add a meter from a date.',
+        style: TextStyle(color: theme.hintColor),
+        textAlign: TextAlign.center,
+      );
+    }
+    if (result.summary == null) {
+      return Text(
+        'Save outcome unknown. Check the refreshed assignments before retrying.',
+        style: TextStyle(color: theme.colorScheme.error),
+      );
+    }
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(8),
+      color: xtLightGreen2.withAlpha(32),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 12,
+        children: [
+          Icon(
+            Icons.check,
+            color: theme.brightness == Brightness.dark
+                ? xtLightGreen1
+                : xtLightGreen2,
+          ),
+          Text(result.summary!),
+          if (widget.manualBillingBuilder != null)
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: theme.colorScheme.secondary,
+                foregroundColor: theme.colorScheme.onSecondary,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+              onPressed: () => xtShowModelBottomSheet(
+                context,
+                widget.manualBillingBuilder!(_currentTenantInfo!),
+              ),
+              child: const Text('Open manual meter billing'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // The ordinary scope search can lag a write. Use primary rows for membership
+  // and history, retaining scope metadata and the existing search candidates.
+  List<MeterRow> _displayMeters() {
+    if (!_billed) return _itemGroupScopeMatchingItemList!;
+    final scope = {
+      for (final m in [
+        ...?_itemGroupScopeMatchingItemList,
+        ...?_scopeMismatchItemList,
+      ])
+        m['item_id'].toString(): m,
+    };
+    final rows = <MeterRow>[];
+    final ids = <String>{};
+    for (final m in [..._active, ..._ended]) {
+      final id = m['item_id'].toString();
+      ids.add(id);
+      rows.add({
+        'project_name': widget.itemScope.projectName,
+        'project_id': widget.itemScope.projectId,
+        ...?scope[id],
+        ...m,
+        'is_assigned_to_this_meter_group': m['ended_at'] == null,
+        'locked_share': m['percentage'],
+      });
+    }
+    return [
+      ...rows,
+      for (final m in _itemGroupScopeMatchingItemList!)
+        if (!ids.contains(m['item_id'].toString())) m,
+    ];
+  }
 
   bool get _isAssignmentImmutable {
     final normalizedType = _assignmentType.toLowerCase();
@@ -150,6 +315,12 @@ class _WgtEmsMeterGroupAssignmentState
         scopeMismatchItemList,
       );
 
+      if (widget.appContext.appContextType == PagAppContextType.ems &&
+          queryMap['scope']['project_name'] == 'cw_p2' &&
+          _currentTenantInfo?['lc_status'] == 'normal') {
+        _changeInfo = await _changeRequest();
+        if (_billed) _currentTenantInfo = _changeInfo!['tenant'];
+      }
       _sortItemGroupScopeMatchingItemList();
       for (Map<String, dynamic> itemInfo in _itemGroupScopeMatchingItemList!) {
         // itemInfo['assigned'] = false;
@@ -163,12 +334,14 @@ class _WgtEmsMeterGroupAssignmentState
         e,
         defaultErrorText: 'Error fetching item group data',
       );
-      rethrow;
+      _changeInfo = null;
     } finally {
-      setState(() {
-        _isScopeMatchingListFetching = false;
-        _isScopeMathingItemListFetched = true;
-      });
+      if (mounted) {
+        setState(() {
+          _isScopeMatchingListFetching = false;
+          _isScopeMatchingItemListFetched = true;
+        });
+      }
     }
   }
 
@@ -306,8 +479,7 @@ class _WgtEmsMeterGroupAssignmentState
         _isCommitted = committed;
         if (committed) _modified = false;
         // _selectedMeterIndexStr = null;
-        _mgAssignmentItemKey =
-            UniqueKey(); // reset the key to force rebuild of the assignment item widget
+        _mgAssignmentItemKey = UniqueKey(); // reset the key to force rebuild of the assignment item widget
       });
     }
   }
@@ -344,19 +516,7 @@ class _WgtEmsMeterGroupAssignmentState
     return modified;
   }
 
-  bool _showItem(Map<String, dynamic> item) {
-    if (_itemSnFilterStr.isNotEmpty) {
-      String? sn = item['meter_sn'];
-      bool snMatches =
-          (sn ?? '').isNotEmpty &&
-          (sn ?? '').toLowerCase().contains(_itemSnFilterStr);
-      if (snMatches) {
-        dev.log('Item ${item['meter_sn']} matches filter $_itemSnFilterStr');
-      }
-      return snMatches;
-    }
-    return true; // Include item if no filter is applied
-  }
+  bool _showItem(MeterRow item) => matchesMeterSerial(item, _itemSnFilterStr);
 
   Future<void> _checkAllAssignments() async {
     if (_isFetchingAllAssignmentInfo) return;
@@ -393,9 +553,8 @@ class _WgtEmsMeterGroupAssignmentState
 
   void _sortItemGroupScopeMatchingItemList() {
     _itemGroupScopeMatchingItemList?.sort((a, b) {
-      final rankComparison = _getMeterAssignmentSortRank(
-        a,
-      ).compareTo(_getMeterAssignmentSortRank(b));
+      final rankComparison = _getMeterAssignmentSortRank(a)
+          .compareTo(_getMeterAssignmentSortRank(b));
       if (rankComparison != 0) {
         return rankComparison;
       }
@@ -462,6 +621,13 @@ class _WgtEmsMeterGroupAssignmentState
         'lc_status': widget.itemInfo?['tenant_lc_status'],
       };
     }
+    _doAutoPopulate();
+  }
+
+  @override
+  void dispose() {
+    _itemSnFilterController.dispose();
+    super.dispose();
   }
 
   @override
@@ -488,6 +654,14 @@ class _WgtEmsMeterGroupAssignmentState
           const Divider(thickness: 0.5),
           verticalSpaceTiny,
           getOpRow(),
+          if (_billed) ...[
+            verticalSpaceSmall,
+            _notice(),
+            if (_active.isEmpty && _ended.isNotEmpty)
+              Text(
+                "No active meters since ${meterDate(_ended.first['ended_at'])}",
+              ),
+          ],
           verticalSpaceSmall,
           Text(
             'List of meters matching the scope of this meter group:',
@@ -503,34 +677,25 @@ class _WgtEmsMeterGroupAssignmentState
   }
 
   Widget getAssignmentOpList() {
-    bool fetchData = false;
-
     if (_fetchErrorText.isNotEmpty) {
-      return getErrorTextPrompt(context: context, errorText: _fetchErrorText);
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_changeResult != null)
+            Text(
+              _changeResult!.summary ??
+                  'Save outcome unknown. Refresh assignments before retrying.',
+            ),
+          getErrorTextPrompt(context: context, errorText: _fetchErrorText),
+          OutlinedButton(
+            onPressed: _reload,
+            child: const Text('Refresh assignments'),
+          ),
+        ],
+      );
     }
-    if (!_isScopeMathingItemListFetched) {
-      fetchData = true;
-    }
-    return fetchData
-        ? FutureBuilder(
-            future: _doAutoPopulate(),
-            builder: (context, snapshot) {
-              switch (snapshot.connectionState) {
-                case ConnectionState.waiting:
-                  return const WgtPagWait();
-                default:
-                  if (snapshot.hasError) {
-                    return getErrorTextPrompt(
-                      context: context,
-                      errorText: 'Error fetching tree data',
-                    );
-                  } else {
-                    return completedWidget();
-                  }
-              }
-            },
-          )
-        : completedWidget();
+    if (!_isScopeMatchingItemListFetched) return const WgtPagWait();
+    return completedWidget();
   }
 
   Widget completedWidget() {
@@ -539,13 +704,15 @@ class _WgtEmsMeterGroupAssignmentState
       listHeight = (_scopeMismatchItemList ?? []).length * 120.0;
     }
     return Container(
-      height: listHeight + 150,
+      height: _billed
+          ? (MediaQuery.sizeOf(context).height - 350).clamp(120.0, 650.0)
+          : listHeight + 150,
       decoration: BoxDecoration(
         border: Border.all(color: Theme.of(context).hintColor.withAlpha(50)),
         borderRadius: BorderRadius.circular(5),
       ),
       margin: const EdgeInsets.symmetric(horizontal: 5),
-      child: (_scopeMismatchItemList ?? []).isNotEmpty
+      child: !_billed && (_scopeMismatchItemList ?? []).isNotEmpty
           ?
             // resolve scope mismatch item list
             getScopeMismatchItemList(listHeight)
@@ -555,8 +722,6 @@ class _WgtEmsMeterGroupAssignmentState
 
   Widget getScopeMismatchItemList(double listHeight) {
     List<Widget> itemWidgetList = [];
-    int index = 0;
-
     for (Map<String, dynamic> itemInfo in (_scopeMismatchItemList ?? [])) {
       itemWidgetList.add(
         Padding(
@@ -629,11 +794,6 @@ class _WgtEmsMeterGroupAssignmentState
         _itemGroupScopeMatchingItemList!.length > 20) {
       tooManyRows = true;
     }
-    BoxDecoration boxDecoration = BoxDecoration(
-      border: Border.all(color: Theme.of(context).hintColor.withAlpha(50)),
-      borderRadius: BorderRadius.circular(5),
-      color: Theme.of(context).colorScheme.primary,
-    );
     return Row(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
@@ -692,37 +852,53 @@ class _WgtEmsMeterGroupAssignmentState
           ),
         ),
         horizontalSpaceSmall,
-        InkWell(
-          onTap:
-              !_modified ||
-                  _isCommitting ||
-                  _isCommitted ||
-                  ((_scopeMismatchItemList ?? []).isEmpty &&
-                      (_itemGroupScopeMatchingItemList ?? []).isEmpty)
-              ? null
-              : () async {
-                  await _doCommit();
-                  if (_isCommitted) widget.onUpdate?.call();
-                },
-          child: _isCommitted && _commitErrorText.isEmpty
-              ? Text(
-                  '✓ Committed',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.primary,
+        if (_billed)
+          OutlinedButton.icon(
+            onPressed: _isFetchingAllAssignmentInfo ? null : _changeMeters,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.onSurface,
+              side: BorderSide(color: Theme.of(context).hintColor),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+            icon: const Icon(Icons.swap_horiz, size: 18),
+            label: const Text('Change meters…'),
+          )
+        else
+          InkWell(
+            onTap:
+                !_modified ||
+                    _isCommitting ||
+                    _isCommitted ||
+                    ((_scopeMismatchItemList ?? []).isEmpty &&
+                        (_itemGroupScopeMatchingItemList ?? []).isEmpty)
+                ? null
+                : () async {
+                    await _doCommit();
+                    if (_isCommitted) widget.onUpdate?.call();
+                  },
+            child: _isCommitted && _commitErrorText.isEmpty
+                ? Text(
+                    '✓ Committed',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  )
+                : _commitErrorText.isNotEmpty
+                ? getErrorTextPrompt(
+                    context: context,
+                    errorText: _commitErrorText,
+                  )
+                : _isCommitting
+                ? const WgtPagWait(size: 21)
+                : Icon(
+                    Icons.cloud_upload,
+                    color: _modified
+                        ? commitColor
+                        : Theme.of(context).hintColor,
                   ),
-                )
-              : _commitErrorText.isNotEmpty
-              ? getErrorTextPrompt(
-                  context: context,
-                  errorText: _commitErrorText,
-                )
-              : _isCommitting
-              ? const WgtPagWait(size: 21)
-              : Icon(
-                  Icons.cloud_upload,
-                  color: _modified ? commitColor : Theme.of(context).hintColor,
-                ),
-        ),
+          ),
       ],
     );
   }
@@ -733,7 +909,7 @@ class _WgtEmsMeterGroupAssignmentState
       borderRadius: BorderRadius.circular(5),
     );
     PagTenantLcStatus? lcStatus = PagTenantLcStatus.byValue(
-      widget.itemInfo?['tenant_lc_status'] ?? '',
+      _currentTenantInfo?['lc_status'] ?? '',
     );
     final assignmentType = EmsMeterGroupAssignmentType.byValue(_assignmentType);
     return Column(
@@ -809,7 +985,7 @@ class _WgtEmsMeterGroupAssignmentState
             horizontalSpaceSmall,
           ],
         ),
-        if ((widget.itemInfo?['tenant_label'] ?? '').isNotEmpty)
+        if ((_currentTenantInfo?['label'] ?? '').isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 5.0),
             child: Row(
@@ -825,12 +1001,12 @@ class _WgtEmsMeterGroupAssignmentState
                 ),
                 horizontalSpaceTiny,
                 SelectableText(
-                  '${widget.itemInfo?['tenant_name']}',
+                  '${_currentTenantInfo?['name']}',
                   style: const TextStyle(fontSize: 16),
                 ),
                 horizontalSpaceTiny,
                 SelectableText(
-                  '${widget.itemInfo?['tenant_label']}',
+                  '${_currentTenantInfo?['label']}',
                   style: const TextStyle(fontSize: 16),
                 ),
                 horizontalSpaceTiny,
@@ -843,13 +1019,13 @@ class _WgtEmsMeterGroupAssignmentState
   }
 
   Widget getScopeItemList() {
-    if (_itemGroupScopeMatchingItemList == null ||
-        _itemGroupScopeMatchingItemList!.isEmpty) {
+    final meters = _displayMeters();
+    if (meters.isEmpty) {
       return const Center(child: Text('No item found for this item group'));
     }
     List<Widget> itemWidgetList = [];
     int index = 0;
-    for (Map<String, dynamic> itemInfo in _itemGroupScopeMatchingItemList!) {
+    for (Map<String, dynamic> itemInfo in meters) {
       bool showItem = _showItem(itemInfo);
       if (showItem) {
         // dev.log('Item ${itemInfo['meter_sn']} is included in the list');
@@ -868,6 +1044,7 @@ class _WgtEmsMeterGroupAssignmentState
             itemInfo: itemInfo,
             strItemGroupIndex: widget.strItemGroupIndex,
             assignmentReadOnly:
+                _billed ||
                 _isAssignmentImmutable ||
                 _currentTenantInfo?['lc_status'] == 'offb',
             currentTenantInfo: _currentTenantInfo,

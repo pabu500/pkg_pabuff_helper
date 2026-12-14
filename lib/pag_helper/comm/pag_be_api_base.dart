@@ -458,6 +458,8 @@ class PagUrlBase {
   //     '/ems/meter_group/get_meter_meter_group_assignment';
   static const String eptPagGetEmsMeterGroupScopeMeterList =
       '/ems/meter_group/get_ems_meter_group_scope_meter_list';
+  static const String eptChangeMeterInfo = '/ems/meter_group/get_change_meter_info';
+  static const String eptChangeMeters = '/ems/meter_group/change_meters';
   static const String eptUpdateEmsMeterGroupMeterList =
       '/ems/meter_group/update_ems_meter_group_meter_list';
 

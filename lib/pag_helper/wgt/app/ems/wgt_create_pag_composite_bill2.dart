@@ -28,6 +28,7 @@ class WgtCreatePagCompositeBill2 extends StatefulWidget {
     this.width,
     this.height = 600,
     this.onCreated,
+    this.manualTenant,
   });
 
   final MdlPagAppConfig appConfig;
@@ -36,6 +37,7 @@ class WgtCreatePagCompositeBill2 extends StatefulWidget {
   final double? width;
   final double height;
   final Function? onCreated;
+  final Map<String, dynamic>? manualTenant;
 
   @override
   State<WgtCreatePagCompositeBill2> createState() =>
@@ -482,6 +484,14 @@ class _WgtCreatePagCompositeBill2State
                   showList: false,
                   prefKey: '${widget.pagAppContext.route}_tenant',
                   hint: 'Select tenant for billing',
+                  loadOnInit: widget.manualTenant != null,
+                  initialFilterMap: {
+                    if (widget.manualTenant != null) ...{
+                      'id': widget.manualTenant!['id'],
+                      'name': widget.manualTenant!['name'],
+                    },
+                  },
+                  isInitialValueMutable: widget.manualTenant == null,
                   additionalQuery: const {
                     'get_initial_balance_payment_info': 'true',
                     'get_collection_periods': 'true',
@@ -501,6 +511,9 @@ class _WgtCreatePagCompositeBill2State
                         List<Map<String, dynamic>> resultList =
                             List<Map<String, dynamic>>.from(
                                 result['item_list']);
+                        if (widget.manualTenant != null) {
+                          resultList.retainWhere((t) => t['id'].toString() == widget.manualTenant!['id'].toString());
+                        }
                         _tenentInfoList.addAll(resultList);
                         _totalTenantCount = resultList.length;
                       } else {
@@ -855,6 +868,7 @@ class _WgtCreatePagCompositeBill2State
 
                 setState(() {
                   _singularBillWgtList.add(WgtCreatePagSingularBill2(
+                    initialManual: widget.manualTenant != null,
                     key: singularBillKey,
                     appConfig: widget.appConfig,
                     appContext: widget.pagAppContext,

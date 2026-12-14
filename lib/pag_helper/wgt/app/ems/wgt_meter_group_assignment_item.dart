@@ -16,6 +16,7 @@ import '../../../model/mdl_pag_user.dart';
 import '../../../model/scope/mdl_pag_scope.dart';
 import '../../wgt_comm_button.dart';
 import '../ems/wgt_meter_assignment_op.dart';
+import 'wgt_change_meters.dart';
 
 class WgtMeterGroupAssignmentItem extends StatefulWidget {
   const WgtMeterGroupAssignmentItem({
@@ -146,7 +147,8 @@ class _WgtMeterGroupAssignmentItemState
       color: Theme.of(context).hintColor.withAlpha(150),
     );
 
-    bool disabled = false; //_hasTptMismatchAssignmentError;
+    bool disabled =
+        _itemInfo['ended_at'] != null; //_hasTptMismatchAssignmentError;
     final meterIconColor = _getMeterIconColor();
     final meterIconMessage = _getMeterIconMessage();
 
@@ -222,7 +224,60 @@ class _WgtMeterGroupAssignmentItemState
               ),
             ),
             horizontalSpaceTiny,
-            getAssignmentBox(),
+            if (_itemInfo['locked_share'] != null)
+              SizedBox(
+                width: 345,
+                child: Row(
+                  children: [
+                    Container(
+                      width: 100,
+                      decoration: boxDecoration.copyWith(
+                        color: Theme.of(context).disabledColor.withAlpha(24),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 2,
+                      ),
+                      child: Text(
+                        "${num.parse(_itemInfo['locked_share'].toString()).toStringAsFixed(3)} %",
+                        style: TextStyle(color: Theme.of(context).hintColor),
+                      ),
+                    ),
+                    horizontalSpaceTiny,
+                    Icon(
+                      Icons.lock_outline,
+                      size: 16,
+                      color: Theme.of(context).hintColor,
+                    ),
+                    if (disabled || _itemInfo['started_at'] != null)
+                      Flexible(
+                        child: Container(
+                          margin: const EdgeInsets.only(left: 12),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(5),
+                            color:
+                                (disabled
+                                        ? Theme.of(context).hintColor
+                                        : Theme.of(context).colorScheme.primary)
+                                    .withAlpha(24),
+                          ),
+                          child: Text(
+                            disabled
+                                ? "ended ${meterDate(_itemInfo['ended_at'])}"
+                                : "from ${meterDate(_itemInfo['started_at'])}",
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              )
+            else
+              getAssignmentBox(),
           ],
         ),
         if (_showScope && _itemScope != null)
@@ -234,7 +289,7 @@ class _WgtMeterGroupAssignmentItemState
               children: [getScopeLabel(context, _itemScope!)],
             ),
           ),
-        if (true) getAssignmentMap(),
+        if (!disabled) getAssignmentMap(),
       ],
     );
   }

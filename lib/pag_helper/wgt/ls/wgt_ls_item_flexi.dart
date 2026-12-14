@@ -54,6 +54,7 @@ import '../app/am/wgt_create_scope.dart';
 import '../app/ems/wgt_bci_tenant_assignment.dart';
 import '../app/ems/wgt_bill_compilation.dart';
 import '../app/ems/wgt_create_pag_composite_bill.dart';
+import '../app/ems/wgt_create_pag_composite_bill2.dart';
 import '../app/ems/wgt_create_tariff_item.dart';
 import '../app/ems/wgt_ems_meter_group_assignment.dart';
 import '../app/ems/wgt_match_payment_op_item.dart';
@@ -1226,6 +1227,12 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                         break;
                       case PagItemKind.meterGroup:
                         opWidget = WgtEmsMeterGroupAssignment(
+                          manualBillingBuilder: (tenant) => WgtCreatePagCompositeBill2(
+                            appConfig: widget.appConfig,
+                            pagAppContext: widget.pagAppContext!,
+                            loggedInUser: loggedInUser!,
+                            manualTenant: tenant,
+                          ),
                           appContext: widget.pagAppContext!,
                           appConfig: widget.appConfig,
                           meterType: item['meter_type'] ?? '',

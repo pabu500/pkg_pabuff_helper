@@ -52,6 +52,7 @@ Future<dynamic> ex({
           queryMap['item_kind'] == 'tenant') ||
       const {
         '/ems/tenant/save_tenant_onb_info',
+        PagUrlBase.eptChangeMeters,
         '/ems/meter_group/update_ems_meter_group_meter_list',
         '/key_val_update/do_op_key_val_update',
       }.contains(endpoint);
