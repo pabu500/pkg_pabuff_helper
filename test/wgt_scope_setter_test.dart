@@ -70,6 +70,7 @@ class ScopeFixture {
   Future<void> show(
     WidgetTester tester, {
     bool autoCascade = true,
+    Brightness brightness = Brightness.light,
     MeterGroupServiceType? meterGroupService,
     PagScopeType? forScopeType,
     Map<String, dynamic>? savedScope,
@@ -113,6 +114,7 @@ class ScopeFixture {
       ChangeNotifierProvider.value(
         value: provider,
         child: MaterialApp(
+          theme: ThemeData(brightness: brightness),
           home: Scaffold(body: Center(child: setter)),
         ),
       ),
@@ -146,6 +148,179 @@ Future<void> select<T>(WidgetTester tester, T value) async {
 }
 
 void main() {
+  for (final brightness in Brightness.values) {
+    testWidgets(
+      'CW-P2 copy preview, edits and submission in ${brightness.name} mode',
+      (tester) async {
+        final fixture = ScopeFixture();
+        var attempts = 0;
+        Map? sent;
+        final client = MockClient((request) async {
+          http.Response result(dynamic value) => http.Response(
+            jsonEncode({
+              'data': {
+                'result_key': 'value',
+                'result': {'value': value},
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+          switch (request.url.pathSegments.last) {
+            case 'search_copy_sources':
+              return result([
+                {
+                  'id': '42',
+                  'name': 'mg-old',
+                  'label': 'Source group',
+                  'meter_type': 'E',
+                  'tenant_label': 'Old tenant',
+                  'lc_status': 'terminated',
+                  'site_group_id': '1',
+                  'site_group_name': 'sites',
+                  'site_id': '2',
+                  'site_name': 'site',
+                  'building_id': '3',
+                  'building_name': 'building',
+                  'location_group_id': '4',
+                  'location_group_name': 'group',
+                  'location_id': '5',
+                  'location_name': 'location',
+                },
+              ]);
+            case 'get_meter_group_meter_list':
+              return http.Response(
+                jsonEncode({
+                  'data': {
+                    'item_group_item_list': [
+                      {
+                        'meter_id': '7',
+                        'name': 'Pump',
+                        'meter_sn': 'SN1',
+                        'percentage': 40,
+                      },
+                    ],
+                  },
+                }),
+                200,
+              );
+            case 'get_meter_tenant_assignment':
+              return result([
+                {
+                  'meter_group_name': 'mg-live',
+                  'percentage': '80',
+                  'tenant_info': {'label': 'Active', 'lc_status': 'normal'},
+                },
+              ]);
+            case 'create_meter_group':
+              sent = jsonDecode(request.body)['request'];
+              if (++attempts == 1) {
+                return http.Response(
+                  jsonEncode({
+                    'error': {
+                      'message':
+                          'Cannot copy group 42 because the source changed',
+                    },
+                  }),
+                  400,
+                );
+              }
+              return result({
+                'name': 'mg-new',
+                'source_name': 'mg-old',
+                'meter_count': 1,
+              });
+            default:
+              return fixture.client().get(request.url);
+          }
+        });
+        await http.runWithClient(() async {
+          await fixture.show(
+            tester,
+            meterGroupService: MeterGroupServiceType.ems,
+            brightness: brightness,
+          );
+          expect(find.text('Create Meter Group'), findsOneWidget);
+          expect(
+            find.text('Leave empty to create an empty group, as today.'),
+            findsOneWidget,
+          );
+          Future<void> pick() async {
+            await tester.enterText(find.byType(TextField).first, 'mg-old');
+            await tester.pump(const Duration(milliseconds: 350));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('mg-old · Source group'));
+            await tester.pumpAndSettle();
+          }
+
+          await pick();
+          for (final text in [
+            'Tenant: Old tenant (terminated) · Type E · 1 meters',
+            'Pump',
+            'SN1',
+            '40%',
+            'Source group',
+            'from source',
+            'Create Copy (1 meters)',
+          ]) {
+            expect(find.text(text), findsOneWidget, reason: text);
+          }
+          expect(
+            find.textContaining(
+              '80% allocated to an active tenant (mg-live → Active)',
+            ),
+            findsOneWidget,
+          );
+          expect(find.byIcon(Icons.lock), findsOneWidget);
+          expect(
+            tester
+                .widget<WgtScopeSetter>(find.byType(WgtScopeSetter))
+                .itemScopeMap?['location_name'],
+            'location',
+          );
+          await tester.tap(find.byTooltip('Clear source'));
+          await tester.pumpAndSettle();
+          expect(find.text('Source group'), findsNothing);
+          expect(find.text('Meter Type'), findsOneWidget);
+          expect(
+            tester
+                .widget<WgtScopeSetter>(find.byType(WgtScopeSetter))
+                .itemScopeMap,
+            isNull,
+          );
+          await pick();
+          await tester.enterText(find.byType(TextField).at(1), 'Edited label');
+          await tester.pumpAndSettle();
+          await tester.tap(find.byTooltip('Clear source'));
+          await tester.pumpAndSettle();
+          expect(find.text('Edited label'), findsOneWidget);
+          await pick();
+          await tester.tap(find.text('Create Copy (1 meters)'));
+          await tester.pumpAndSettle();
+          expect(
+            find.text('Cannot copy group 42 because the source changed'),
+            findsOneWidget,
+          );
+          expect(sent?['copy_from_meter_group_id'], '42');
+          expect(sent?['item_scope_info']['location_id'], '5');
+          expect(sent?['meter_type'], 'E');
+          await tester.enterText(find.byType(TextField).at(1), 'Edited label');
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Create Copy (1 meters)'));
+          await tester.pumpAndSettle();
+          expect(sent?['label'], 'Edited label');
+          expect(find.text('✓ Meter Group created'), findsOneWidget);
+          expect(
+            find.text(
+              "Meter Group mg-new created with 1 meters copied from mg-old. Assign it to the tenant from the tenant's Meter Groups.",
+            ),
+            findsOneWidget,
+          );
+        }, () => client);
+      },
+    );
+  }
+
   for (final service in [
     MeterGroupServiceType.ems,
     MeterGroupServiceType.comm,

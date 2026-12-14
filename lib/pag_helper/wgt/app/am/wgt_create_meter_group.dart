@@ -1,3 +1,9 @@
+import 'dart:async';
+
+import '../../../comm/comm_meter_group.dart' show doGetMeterGroupMeterList;
+import '../../../comm/comm_tenant.dart' show getMeterTenantAssignment;
+import '../../../def_helper/dh_ems_meter_allocation.dart';
+
 import 'dart:developer' as dev;
 
 import 'package:buff_helper/pag_helper/comm/comm_ex.dart';
@@ -22,6 +28,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../model/mdl_pag_app_config.dart';
 
+part 'meter_group_copy.dart';
+
 class WgtCreateMeterGroup extends StatefulWidget {
   const WgtCreateMeterGroup({
     super.key,
@@ -44,7 +52,6 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
   // late MdlPagUser? _loggedInUser;
   final double width = 395;
 
-  bool _isEditing = false;
   bool _newItem = true;
   bool _createWait = false;
   bool _createSuccess = false;
@@ -62,6 +69,51 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
   final Map<String, dynamic> _itemScopeMap = {};
   UniqueKey? _scopeSetterKey;
 
+  Map<String, dynamic>? _source;
+  Map<String, dynamic>? _scopeSeed;
+  bool _editedScope = false, _editedLabel = false, _previewPending = false;
+  int _count = 0;
+  String? _copySuccess;
+  Key _pickerKey = UniqueKey();
+
+  void _pick(Map<String, dynamic>? source, int count) {
+    setState(() {
+      _source = source;
+      _count = count;
+      _previewPending = false;
+      _newItem = true;
+      _createSuccess = false;
+      _errorText = '';
+      _selectedMeterType = null;
+      if (source != null || !_editedLabel) {
+        _newItemLabel = source?['label'];
+        _newItemLabelResetKey = UniqueKey();
+        _isNewItemLabelValidated =
+            validateTenantLabel(_newItemLabel ?? '') == null;
+      }
+      if (source != null || !_editedScope) {
+        _scopeSetterKey = UniqueKey();
+        _scopeSeed = source;
+        _itemScopeMap.clear();
+        for (final level in [
+          'site_group',
+          'site',
+          'building',
+          'location_group',
+          'location',
+        ]) {
+          if (source?['${level}_id'] != null) {
+            _itemScopeMap
+              ..clear()
+              ..['${level}_id'] = source!['${level}_id'].toString()
+              ..['${level}_name'] = source['${level}_name'];
+          }
+        }
+      }
+      _editedScope = _editedLabel = false;
+    });
+  }
+
   Future<dynamic> _createItem() async {
     setState(() {
       _createSuccess = false;
@@ -71,8 +123,12 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
     });
 
     try {
-      _itemScopeMap['project_id'] =
-          widget.loggedInUser.selectedScope.projectProfile!.id.toString();
+      _itemScopeMap['project_id'] = widget
+          .loggedInUser
+          .selectedScope
+          .projectProfile!
+          .id
+          .toString();
       _itemScopeMap['project_name'] =
           widget.loggedInUser.selectedScope.projectProfile!.name;
 
@@ -81,7 +137,8 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
         'item_kind': PagItemKind.meterGroup.value,
         'device_cat': PagDeviceCat.meterGroup.value,
         'label': _newItemLabel,
-        'meter_type': _selectedMeterType!.name,
+        'meter_type': _source?['meter_type'] ?? _selectedMeterType!.name,
+        if (_source != null) 'copy_from_meter_group_id': _source!['id'],
         'polling_id_mapping_law': _selectedPollingLaw ?? '0',
         'service_type': selectedServiceType.value,
         'item_scope_info': _itemScopeMap,
@@ -107,6 +164,7 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
         final result = await ex(
           endpoint: PagUrlBase.eptPagCreateMeterGroup,
           crudType: 'create',
+          structuredErrors: true,
           opStr: 'create meter group',
           appConfig: widget.appConfig,
           queryMap: queryMap,
@@ -122,6 +180,9 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
           ),
         );
         _newItemName = result['name'];
+        _copySuccess = _source == null
+            ? null
+            : "Meter Group $_newItemName created with ${result['meter_count']} meters copied from ${result['source_name']}. Assign it to the tenant from the tenant's Meter Groups.";
         dev.log('Created EMS meter group: $_newItemName');
       } else {
         throw Exception('Invalid service type: $selectedServiceType');
@@ -132,7 +193,10 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
     } catch (e) {
       dev.log('error: $e');
 
-      _errorText = 'Error creating meter group';
+      final message = e.toString().trim();
+      _errorText = message.isEmpty || message == 'null'
+          ? 'Error creating meter group'
+          : message;
       String eStr = e.toString().toLowerCase();
 
       dev.log('error: $eStr');
@@ -142,9 +206,11 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
 
       return;
     } finally {
-      setState(() {
-        _createWait = false;
-      });
+      if (mounted) {
+        setState(() {
+          _createWait = false;
+        });
+      }
     }
   }
 
@@ -152,7 +218,7 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
     if (!_newItem) {
       return false;
     }
-    if (_createWait) {
+    if (_createWait || _previewPending) {
       return false;
     }
     if (_errorText.isNotEmpty) {
@@ -169,7 +235,7 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
     }
 
     return _newItemLabel != null &&
-        _selectedMeterType != null &&
+        (_source != null || _selectedMeterType != null) &&
         _itemScopeMap.isNotEmpty;
   }
 
@@ -181,89 +247,120 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
     //     Provider.of<PagUserProvider>(context, listen: false).currentUser;
 
     selectedServiceType = widget.serviceType;
-    assert([MeterGroupServiceType.comm, MeterGroupServiceType.ems]
-        .contains(selectedServiceType));
+    assert(
+      [
+        MeterGroupServiceType.comm,
+        MeterGroupServiceType.ems,
+      ].contains(selectedServiceType),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          SizedBox(
-            width: width,
-            child: FocusTraversalGroup(
-              policy: OrderedTraversalPolicy(),
-              child: Column(
-                children: [
-                  // verticalSpaceRegular,
-                  // getServiceTypeSelector(),
-                  // verticalSpaceTiny,
-                  getBasicInfoBlock(),
-                  verticalSpaceTiny,
-                  getPollingLawSelector(),
-                  verticalSpaceTiny,
-                  getMeterTypeSelector(),
-                  verticalSpaceTiny,
-                  getItemScopeSetter(),
-                  verticalSpaceRegular,
-                  WgtCommButton(
-                    enabled: _checkEnableButton(),
-                    label: _createWait
-                        ? 'Creating meter group...'
-                        : _createSuccess
-                            ? '✓ Meter Group created'
-                            : 'Create Meter Group',
-                    onPressed:
-                        !_checkEnableButton() //_selectedProjectScope == null
-                            ? null
-                            : () async {
-                                await _createItem();
-                                if (_newItem &&
-                                    !_createSuccess &&
-                                    _errorText.isNotEmpty) {
-                                  // don't reset the form if there is an error creating the item, allow user to fix the error
-                                } else {
-                                  // reset the form
-                                  setState(() {
-                                    // _newItem = true;
-                                    _newItemLabel = null;
-                                    _isNewItemLabelValidated = false;
-                                    _newItemLabelResetKey = UniqueKey();
-
-                                    _selectedMeterType = null;
-                                    _itemScopeMap.clear();
-                                    _scopeSetterKey = UniqueKey();
-                                  });
-
-                                  widget.onCreated?.call();
-                                }
-                              },
-                  ),
-                  if (_newItem && !_createSuccess && _errorText.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.all(5.0),
-                      child: Text(_errorText,
-                          style: TextStyle(
-                              color: Theme.of(context).colorScheme.error)),
-                    ),
-                  if (!_newItem && _createSuccess && _errorText.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.all(5.0),
-                      child: Text(
-                        'Meter Group ${_newItemName ?? ''} created',
-                        style: TextStyle(
-                            color: Theme.of(context).colorScheme.primary),
+    return AbsorbPointer(
+      absorbing: _createWait,
+      child: SingleChildScrollView(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SizedBox(
+              width: width,
+              child: FocusTraversalGroup(
+                policy: OrderedTraversalPolicy(),
+                child: Column(
+                  children: [
+                    // verticalSpaceRegular,
+                    // getServiceTypeSelector(),
+                    // verticalSpaceTiny,
+                    if (selectedServiceType == MeterGroupServiceType.ems &&
+                        widget
+                                .loggedInUser
+                                .selectedScope
+                                .projectProfile
+                                ?.name ==
+                            'cw_p2')
+                      _CopyPicker(
+                        key: _pickerKey,
+                        form: widget,
+                        onPick: _pick,
+                        onPending: (value) =>
+                            setState(() => _previewPending = value),
                       ),
+                    getBasicInfoBlock(),
+                    verticalSpaceTiny,
+                    getPollingLawSelector(),
+                    verticalSpaceTiny,
+                    getMeterTypeSelector(),
+                    verticalSpaceTiny,
+                    getItemScopeSetter(),
+                    verticalSpaceRegular,
+                    WgtCommButton(
+                      enabled: _checkEnableButton(),
+                      label: _createWait
+                          ? 'Creating meter group...'
+                          : _createSuccess
+                          ? '✓ Meter Group created'
+                          : _source == null
+                          ? 'Create Meter Group'
+                          : 'Create Copy ($_count meters)',
+                      onPressed:
+                          !_checkEnableButton() //_selectedProjectScope == null
+                          ? null
+                          : () async {
+                              await _createItem();
+                              if (!mounted) return;
+                              if (_newItem &&
+                                  !_createSuccess &&
+                                  _errorText.isNotEmpty) {
+                                // don't reset the form if there is an error creating the item, allow user to fix the error
+                              } else {
+                                // reset the form
+                                setState(() {
+                                  _pickerKey = UniqueKey();
+                                  _source = _scopeSeed = null;
+                                  _editedScope = _editedLabel = false;
+                                  _newItemLabel = null;
+                                  _isNewItemLabelValidated = false;
+                                  _newItemLabelResetKey = UniqueKey();
+
+                                  _selectedMeterType = null;
+                                  _itemScopeMap.clear();
+                                  _scopeSetterKey = UniqueKey();
+                                });
+
+                                widget.onCreated?.call();
+                              }
+                            },
                     ),
-                  verticalSpaceRegular,
-                ],
+                    if (_newItem && !_createSuccess && _errorText.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(5.0),
+                        child: Text(
+                          _errorText,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ),
+                    if (!_newItem && _createSuccess && _errorText.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(5.0),
+                        child: Text(
+                          _copySuccess ??
+                              'Meter Group ${_newItemName ?? ''} created',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                        ),
+                      ),
+                    verticalSpaceRegular,
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -346,69 +443,79 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
             borderRadius: BorderRadius.circular(5),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-          child: Column(children: [
-            WgtTextField(
-              key: _newItemLabelResetKey,
-              appConfig: widget.appConfig,
-              hintText: 'Label',
-              labelText: 'Label',
-              maxLength: maxFullNameLength,
-              validator: validateTenantLabel,
-              checkUnique: doPagCheckUnique,
-              uniqueKey: 'label',
-              itemTableName: '$projectName.tenant_$projectName',
-              onChanged: (val) {
-                setState(() {
-                  _isEditing = true;
-                  if (val != _newItemLabel) {
-                    _errorText = '';
-                  }
-                });
-                if (val.trim().isNotEmpty) {
+          child: Column(
+            children: [
+              WgtTextField(
+                key: _newItemLabelResetKey,
+                initialValue: _newItemLabel,
+                validateOnChange: _source != null,
+                appConfig: widget.appConfig,
+                hintText: 'Label',
+                labelText: 'Label',
+                maxLength: maxFullNameLength,
+                validator: validateTenantLabel,
+                checkUnique: doPagCheckUnique,
+                uniqueKey: 'label',
+                itemTableName: '$projectName.tenant_$projectName',
+                onChanged: (val) {
                   setState(() {
-                    _newItem = true;
-                    _createSuccess = false;
+                    _editedLabel = true;
+                    if (val != _newItemLabel) {
+                      _errorText = '';
+                    }
                   });
-                }
-                _newItemLabel = val;
-                return null;
-              },
-              onEditingComplete: () {
-                setState(() {
-                  _isEditing = false;
-                });
-              },
-              onValidate: (String? result) {
-                setState(() {
-                  if (result == null) {
-                    _isNewItemLabelValidated = true;
-                  } else {
-                    _isNewItemLabelValidated = false;
+                  if (val.trim().isNotEmpty) {
+                    setState(() {
+                      _newItem = true;
+                      _createSuccess = false;
+                    });
                   }
-                });
-              },
-            ),
-          ]),
+                  _newItemLabel = val;
+                  return null;
+                },
+                onValidate: (String? result) {
+                  setState(() {
+                    if (result == null) {
+                      _isNewItemLabelValidated = true;
+                    } else {
+                      _isNewItemLabelValidated = false;
+                    }
+                  });
+                },
+              ),
+            ],
+          ),
         ),
       ],
     );
   }
 
   Widget getMeterTypeSelector() {
-    // hard code for now
+    if (_source != null) {
+      return Row(
+        children: [
+          const Text('Meter Type:  '),
+          Text(_source!['meter_type']),
+          const SizedBox(width: 8),
+          const Icon(Icons.lock, size: 16),
+          const SizedBox(width: 4),
+          const Text('from source'),
+        ],
+      );
+    }
     List<MeterTypeTag> meterTypeList = [
       MeterTypeTag.E,
       MeterTypeTag.W,
-      MeterTypeTag.SE1
+      MeterTypeTag.SE1,
     ];
-    TextStyle dropDownListTextStyle = TextStyle(
-        fontSize: 15,
-        color: Theme.of(context).colorScheme.onSurface,
-        fontWeight: FontWeight.w500);
-    TextStyle dropDownListHintStyle =
-        TextStyle(fontSize: 15, color: Theme.of(context).hintColor);
-    Widget dropDownUnderline =
-        Container(height: 1, color: Theme.of(context).hintColor.withAlpha(75));
+    TextStyle dropDownListHintStyle = TextStyle(
+      fontSize: 15,
+      color: Theme.of(context).hintColor,
+    );
+    Widget dropDownUnderline = Container(
+      height: 1,
+      color: Theme.of(context).hintColor.withAlpha(75),
+    );
     return Row(
       mainAxisAlignment: MainAxisAlignment.start,
       children: [
@@ -416,47 +523,52 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
           width: 95,
           child: Align(
             alignment: AlignmentDirectional.centerEnd,
-            child: Text('Meter Type:',
-                style: TextStyle(color: Theme.of(context).hintColor)),
+            child: Text(
+              'Meter Type:',
+              style: TextStyle(color: Theme.of(context).hintColor),
+            ),
           ),
         ),
         horizontalSpaceSmall,
         SizedBox(
           width: 96,
           child: DropdownButton<MeterTypeTag>(
-              isExpanded: true,
-              alignment: AlignmentDirectional.centerStart,
-              hint: Padding(
-                  padding: const EdgeInsets.only(bottom: 3.0),
-                  child: Text('Meter Type', style: dropDownListHintStyle)),
-              value: _selectedMeterType,
-              focusColor: Theme.of(context).hoverColor,
-              underline: dropDownUnderline,
-              icon: const Icon(Icons.arrow_drop_down),
-              iconSize: 21,
-              style: TextStyle(color: Theme.of(context).colorScheme.primary),
-              onChanged: (MeterTypeTag? value) async {
-                if (value != null) {
-                  if (value == _selectedMeterType) {
-                    return;
-                  }
+            isExpanded: true,
+            alignment: AlignmentDirectional.centerStart,
+            hint: Padding(
+              padding: const EdgeInsets.only(bottom: 3.0),
+              child: Text('Meter Type', style: dropDownListHintStyle),
+            ),
+            value: _selectedMeterType,
+            focusColor: Theme.of(context).hoverColor,
+            underline: dropDownUnderline,
+            icon: const Icon(Icons.arrow_drop_down),
+            iconSize: 21,
+            style: TextStyle(color: Theme.of(context).colorScheme.primary),
+            onChanged: (MeterTypeTag? value) async {
+              if (value != null) {
+                if (value == _selectedMeterType) {
+                  return;
                 }
-                setState(() {
-                  _selectedMeterType = value!;
-                  _newItem = true;
-                  _createSuccess = false;
-                });
-              },
-              items: meterTypeList
-                  .map<DropdownMenuItem<MeterTypeTag>>((MeterTypeTag value) {
-                return DropdownMenuItem<MeterTypeTag>(
-                  value: value,
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 3.0),
-                    child: Text(value.name),
-                  ),
-                );
-              }).toList()),
+              }
+              setState(() {
+                _selectedMeterType = value!;
+                _newItem = true;
+                _createSuccess = false;
+              });
+            },
+            items: meterTypeList.map<DropdownMenuItem<MeterTypeTag>>((
+              MeterTypeTag value,
+            ) {
+              return DropdownMenuItem<MeterTypeTag>(
+                value: value,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 3.0),
+                  child: Text(value.name),
+                ),
+              );
+            }).toList(),
+          ),
         ),
       ],
     );
@@ -469,14 +581,14 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
 
     // hard code for now
     List<String> meterLawList = ["1", "2"];
-    TextStyle dropDownListTextStyle = TextStyle(
-        fontSize: 15,
-        color: Theme.of(context).colorScheme.onSurface,
-        fontWeight: FontWeight.w500);
-    TextStyle dropDownListHintStyle =
-        TextStyle(fontSize: 15, color: Theme.of(context).hintColor);
-    Widget dropDownUnderline =
-        Container(height: 1, color: Theme.of(context).hintColor.withAlpha(75));
+    TextStyle dropDownListHintStyle = TextStyle(
+      fontSize: 15,
+      color: Theme.of(context).hintColor,
+    );
+    Widget dropDownUnderline = Container(
+      height: 1,
+      color: Theme.of(context).hintColor.withAlpha(75),
+    );
     return Row(
       mainAxisAlignment: MainAxisAlignment.start,
       children: [
@@ -484,46 +596,50 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
           width: 95,
           child: Align(
             alignment: AlignmentDirectional.centerEnd,
-            child: Text('Polling Law:',
-                style: TextStyle(color: Theme.of(context).hintColor)),
+            child: Text(
+              'Polling Law:',
+              style: TextStyle(color: Theme.of(context).hintColor),
+            ),
           ),
         ),
         horizontalSpaceSmall,
         SizedBox(
           width: 100,
           child: DropdownButton<String>(
-              isExpanded: true,
-              alignment: AlignmentDirectional.centerStart,
-              hint: Padding(
-                  padding: const EdgeInsets.only(bottom: 3.0),
-                  child: Text('Polling Law', style: dropDownListHintStyle)),
-              value: _selectedPollingLaw,
-              focusColor: Theme.of(context).hoverColor,
-              underline: dropDownUnderline,
-              icon: const Icon(Icons.arrow_drop_down),
-              iconSize: 21,
-              style: TextStyle(color: Theme.of(context).colorScheme.primary),
-              onChanged: (String? value) async {
-                if (value != null) {
-                  if (value == _selectedPollingLaw) {
-                    return;
-                  }
+            isExpanded: true,
+            alignment: AlignmentDirectional.centerStart,
+            hint: Padding(
+              padding: const EdgeInsets.only(bottom: 3.0),
+              child: Text('Polling Law', style: dropDownListHintStyle),
+            ),
+            value: _selectedPollingLaw,
+            focusColor: Theme.of(context).hoverColor,
+            underline: dropDownUnderline,
+            icon: const Icon(Icons.arrow_drop_down),
+            iconSize: 21,
+            style: TextStyle(color: Theme.of(context).colorScheme.primary),
+            onChanged: (String? value) async {
+              if (value != null) {
+                if (value == _selectedPollingLaw) {
+                  return;
                 }
-                setState(() {
-                  _selectedPollingLaw = value!;
-                  _newItem = true;
-                  _createSuccess = false;
-                });
-              },
-              items: meterLawList.map<DropdownMenuItem<String>>((String value) {
-                return DropdownMenuItem<String>(
-                  value: value,
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 3.0),
-                    child: Text(value),
-                  ),
-                );
-              }).toList()),
+              }
+              setState(() {
+                _selectedPollingLaw = value!;
+                _newItem = true;
+                _createSuccess = false;
+              });
+            },
+            items: meterLawList.map<DropdownMenuItem<String>>((String value) {
+              return DropdownMenuItem<String>(
+                value: value,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 3.0),
+                  child: Text(value),
+                ),
+              );
+            }).toList(),
+          ),
         ),
       ],
     );
@@ -538,10 +654,12 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
         appConfig: widget.appConfig,
         width: width,
         labelWidth: 130,
-        // itemScopeMap: widget.itemScopeMap!,
+        itemScopeMap: _scopeSeed,
         forItemKind: PagItemKind.tariff,
         // forScopeType: widget.itemType is PagScopeType ? widget.itemType : null,
         onScopeSet: (dynamic profile) {
+          _editedScope = true;
+          _errorText = '';
           if (profile == null) {
             setState(_itemScopeMap.clear);
             dev.log('Profile is null');
