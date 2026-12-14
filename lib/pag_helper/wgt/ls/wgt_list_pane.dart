@@ -15,6 +15,7 @@ import 'package:provider/provider.dart';
 import '../../def_helper/dh_pag_item.dart';
 import '../../def_helper/dh_list.dart';
 import '../../model/mdl_pag_app_config.dart';
+import 'tenant_bill_columns.dart';
 import 'wgt_pag_edit_commit_list.dart';
 import 'dart:developer' as dev;
 
@@ -341,6 +342,11 @@ class _WgtListPaneState extends State<WgtListPane> {
     _totalItemCount = widget.totalItemCount;
 
     _queryMap = widget.queryMap;
+    if (isTenantBillList(widget.appConfig.portalType, widget.itemKind,
+        widget.listContextType)) {
+      final pageSize = int.tryParse(_queryMap['max_rows_per_page']?.toString() ?? '');
+      if (pageSize != null && pageSize > 0) _maxRowsPerPage = pageSize;
+    }
     _currentPage =
         int.tryParse(_queryMap['current_page']?.toString() ?? '') ?? 1;
     _sortBy = _queryMap['sort_by']?.toString();

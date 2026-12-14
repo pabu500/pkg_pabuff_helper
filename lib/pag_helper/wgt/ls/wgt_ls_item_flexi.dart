@@ -1,5 +1,6 @@
 import '../../comm/comm_ex.dart' show ex2;
 import 'landlord_logo_response.dart';
+import 'tenant_bill_columns.dart';
 import 'dart:convert' show json;
 import 'dart:typed_data';
 
@@ -2667,45 +2668,50 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                 listContextType: widget.listContextType,
               );
 
+    final pane = WgtListPane(
+      key: _paneResultKey,
+      appConfig: widget.appConfig,
+      projectId: loggedInUser!.selectedScope.projectProfile!.id,
+      itemKind: widget.itemKind,
+      enablePaneModeSwitcher: widget.enablePaneModeSwitcher,
+      initialItemList: _entityItems,
+      rowLeadingBuilder: widget.rowLeadingBuilder,
+      onSearching: () => widget.onSearching?.call(),
+      listContextType: widget.listContextType,
+      queryMap: _queryMap,
+      displayMode: widget.isCompactFinder ? 'card' : 'table',
+      totalItemCount: _totalItemCount,
+      listController: _selectedListController!,
+      getPaneWidget: widget.getPaneWidget,
+      getSwitcher: widget.getSwitcher ?? getPaneModeSwitcher,
+      sectionName: columnPrefKey,
+      paneHeight: widget.paneHeight,
+      itemType: widget.itemTypeEnum ?? widget.listController?.itemTypeEnum,
+      listPrefix: _getListPrefix(),
+      aclResLabel: widget.aclResLabel,
+      aclListOperation: widget.aclListOperation,
+      allowColumnCustomization: _allowColumnCustomization,
+      onResult: (Map<String, dynamic> result) {
+        if (result['query_map'] is Map) {
+          _queryMap = Map<String, dynamic>.from(result['query_map']);
+          _currentPage =
+              int.tryParse(_queryMap['current_page']?.toString() ?? '') ??
+              1;
+          _sortBy = _queryMap['sort_by']?.toString();
+          _sortOrder = _queryMap['sort_order']?.toString();
+        }
+        widget.onResult?.call(result);
+      },
+    );
+    if (isTenantBillList(widget.appConfig.portalType, widget.itemKind,
+        widget.listContextType)) {
+      return pane;
+    }
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Padding(
         padding: const EdgeInsets.only(left: 0, right: 60),
-        child: WgtListPane(
-          key: _paneResultKey,
-          appConfig: widget.appConfig,
-          projectId: loggedInUser!.selectedScope.projectProfile!.id,
-          itemKind: widget.itemKind,
-          enablePaneModeSwitcher: widget.enablePaneModeSwitcher,
-          initialItemList: _entityItems,
-          rowLeadingBuilder: widget.rowLeadingBuilder,
-          onSearching: () => widget.onSearching?.call(),
-          listContextType: widget.listContextType,
-          queryMap: _queryMap,
-          displayMode: widget.isCompactFinder ? 'card' : 'table',
-          totalItemCount: _totalItemCount,
-          listController: _selectedListController!,
-          getPaneWidget: widget.getPaneWidget,
-          getSwitcher: widget.getSwitcher ?? getPaneModeSwitcher,
-          sectionName: columnPrefKey,
-          paneHeight: widget.paneHeight,
-          itemType: widget.itemTypeEnum ?? widget.listController?.itemTypeEnum,
-          listPrefix: _getListPrefix(),
-          aclResLabel: widget.aclResLabel,
-          aclListOperation: widget.aclListOperation,
-          allowColumnCustomization: _allowColumnCustomization,
-          onResult: (Map<String, dynamic> result) {
-            if (result['query_map'] is Map) {
-              _queryMap = Map<String, dynamic>.from(result['query_map']);
-              _currentPage =
-                  int.tryParse(_queryMap['current_page']?.toString() ?? '') ??
-                  1;
-              _sortBy = _queryMap['sort_by']?.toString();
-              _sortOrder = _queryMap['sort_order']?.toString();
-            }
-            widget.onResult?.call(result);
-          },
-        ),
+        child: pane,
       ),
     );
   }
