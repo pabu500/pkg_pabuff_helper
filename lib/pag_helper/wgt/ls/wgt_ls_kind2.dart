@@ -96,6 +96,10 @@ class _WgtListSearchKind2State extends State<WgtListSearchKind2> {
   late final MdlPagUser? loggedInUser;
   late final prefKey = widget.pagAppContext.route;
   late final String itemTypeListStr;
+  bool get _gatewayPicker =>
+      loggedInUser!.selectedScope.projectProfile?.name == 'sp_pdm' &&
+      widget.listContextType == PagListContextType.linkAssetOp &&
+      widget.iniItemType == PagDeviceCat.gateway;
 
   bool _listInfoFetched = false;
   final List<MdlPagListController> _listControllerList = [];
@@ -292,6 +296,11 @@ class _WgtListSearchKind2State extends State<WgtListSearchKind2> {
           _itemTypeInfoList.add({'item_type': deviceType});
           itemTypeList.add(deviceType.name);
         }
+        // UGs are registry entries exposed only in the fixed SP PDM link picker.
+        if (_gatewayPicker && !itemTypeList.contains(PagDeviceCat.gateway.name)) {
+          _itemTypeInfoList.add({'item_type': PagDeviceCat.gateway});
+          itemTypeList.add(PagDeviceCat.gateway.name);
+        }
       } else if (widget.itemKind == PagItemKind.scope) {
         _itemTypeInfoList.add({'item_type': PagScopeType.siteGroup});
         _itemTypeInfoList.add({'item_type': PagScopeType.site});
@@ -337,7 +346,7 @@ class _WgtListSearchKind2State extends State<WgtListSearchKind2> {
     assert(_itemTypeInfoList.isNotEmpty);
 
     itemTypeList.sort();
-    itemTypeListStr = itemTypeList.join(',');
+    itemTypeListStr = _gatewayPicker ? PagDeviceCat.gateway.name : itemTypeList.join(',');
   }
 
   @override
@@ -362,6 +371,8 @@ class _WgtListSearchKind2State extends State<WgtListSearchKind2> {
             appConfig: widget.appConfig,
             itemKind: widget.itemKind, //PagItemKind.device,
             prefKey: 'item_type',
+            itemTypeListStr: _gatewayPicker ? PagDeviceCat.gateway.name : null,
+            listContextType: _gatewayPicker ? widget.listContextType : PagListContextType.info,
             iniItemType: widget.iniItemType,
             allowChangeItemType: widget.allowChangeItemType,
             enabledItemTypeList: widget.enabledItemTypeList,

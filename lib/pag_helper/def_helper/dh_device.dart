@@ -49,6 +49,7 @@ const pdmDeviceIdentityKeys = {
 };
 
 const pdmLinkSearchKeys = {
+  PagDeviceCat.gateway: 'ug_id',
   PagDeviceCat.controller: 'mac',
   PagDeviceCat.daq: 'mac',
   PagDeviceCat.sensor: 'sn',
@@ -118,6 +119,7 @@ enum MeterDataType {
 enum PagLinkOpType {
   gatewayToDevice,
   none,
+  gatewayToController,
   controllerToDaq,
   daqToSensor,
 }
