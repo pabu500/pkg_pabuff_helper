@@ -1,6 +1,7 @@
 import 'dart:developer' as dev;
 
 import 'package:buff_helper/pag_helper/model/mdl_pag_app_config.dart';
+import 'package:buff_helper/pag_helper/wgt/app/ems/bill_write_notification.dart';
 import 'package:buff_helper/pag_helper/wgt/ls/wgt_item_delete_op.dart';
 import 'package:buff_helper/pagrid_helper/ems_helper/billing_helper/cw_bill/pag_gen_pdf_bill_cw.dart';
 import 'package:buff_helper/pkg_buff_helper.dart';
@@ -115,12 +116,14 @@ class _WgtPagCompositeBillViewState extends State<WgtPagCompositeBillView> {
 
       _errorText = getErrorText(err, defaultErrorText: defaultErrorText);
     } finally {
-      setState(() {
-        _gettingBill = false;
-        if (_errorText.isNotEmpty) {
-          showInfoDialog(context, 'Error', _errorText);
-        }
-      });
+      if (mounted) {
+        setState(() {
+          _gettingBill = false;
+          if (_errorText.isNotEmpty) {
+            showInfoDialog(context, 'Error', _errorText);
+          }
+        });
+      }
     }
   }
 
@@ -245,11 +248,13 @@ class _WgtPagCompositeBillViewState extends State<WgtPagCompositeBillView> {
                               itemIndexStr: widget.billingRecIndexStr,
                               itemDeleteRef: _bill['billing_rec_name'] ?? '',
                               onDeleting: () {
+                                if (!mounted) return;
                                 setState(() {
                                   _isDeleting = true;
                                 });
                               },
                               onDeleted: (Map<String, dynamic> result) {
+                                if (!mounted) return;
                                 setState(() {
                                   _isDeleting = false;
                                   if (result['error'] != null) {
@@ -262,7 +267,7 @@ class _WgtPagCompositeBillViewState extends State<WgtPagCompositeBillView> {
                                     });
                                   }
                                 });
-                                widget.onUpdate?.call();
+                                notifyBillWrite(() => widget.onUpdate?.call());
                               },
                             ),
                           ),
@@ -275,6 +280,7 @@ class _WgtPagCompositeBillViewState extends State<WgtPagCompositeBillView> {
                             billInfo: _bill,
                             initialStatus: _billLcStatusActual,
                             onCommitted: (newStatus) {
+                              if (!mounted) return;
                               setState(() {
                                 _lcStatusOpsKey = UniqueKey();
                                 _bill['lc_status'] = newStatus.value;
@@ -293,7 +299,7 @@ class _WgtPagCompositeBillViewState extends State<WgtPagCompositeBillView> {
                                         PagBillingLcStatus.pv ||
                                     newStatus == PagBillingLcStatus.released;
                               });
-                              widget.onUpdate?.call();
+                              notifyBillWrite(() => widget.onUpdate?.call());
                             },
                           ),
                       ],
@@ -836,7 +842,8 @@ class _WgtPagCompositeBillViewState extends State<WgtPagCompositeBillView> {
             bciInfoList: effBciInfoList ?? [],
             interestInfo: interestInfo!,
             onUpdate: () {
-              widget.onUpdate?.call();
+              if (!mounted) return;
+              notifyBillWrite(() => widget.onUpdate?.call());
               setState(() {
                 // _lcStatusDisplay = _bill['lc_status'];
               });
@@ -890,7 +897,8 @@ class _WgtPagCompositeBillViewState extends State<WgtPagCompositeBillView> {
             gst: calcedBillInfoRl['gst'],
             interestInfo: calcedBillInfoRl['interestInfo'] ?? {},
             onUpdate: () {
-              widget.onUpdate?.call();
+              if (!mounted) return;
+              notifyBillWrite(() => widget.onUpdate?.call());
               setState(() {
                 // _lcStatusDisplay = _bill['lc_status'];
               });

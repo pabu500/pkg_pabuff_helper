@@ -157,7 +157,8 @@ void main() {
                 child: WgtMatchOnePayment3(
                   appConfig: config,
                   loggedInUser: MdlPagUser(id: 194, username: 'dexter-cw')
-                    ..loginToken = 'signed-user-token',
+                    ..loginToken =
+                        'e30.${base64Url.encode(utf8.encode('{"sub":"dexter-cw"}'))}.signature',
                   tenantInfo: const {
                     'tenant_name': 'tenant',
                     'tenant_label': 'Tenant',

@@ -1,3 +1,4 @@
+import 'bill_write_notification.dart';
 import 'bill_payment_hold_controller.dart';
 import 'wgt_payment_hold_override.dart';
 import 'package:buff_helper/pag_helper/def_helper/dh_pag_tenant.dart';
@@ -185,6 +186,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
         ),
         loginToken: widget.loggedInUser.loginToken,
       );
+      if (!mounted) return;
       if (result['error'] != null) {
         dev.log(result['error']);
       } else {
@@ -195,22 +197,24 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
       });
 
       _paymentHold.reset();
-      widget.onCreated?.call();
+      notifyBillWrite(() => widget.onCreated?.call());
     } catch (err) {
       dev.log('Error generating bill: $err');
 
       _errorText = getErrorText(err, defaultErrorText: defaultErrorText);
     } finally {
-      setState(() {
-        _generatingBill = false;
-        if (_errorText.isNotEmpty) {
-          showInfoDialog(context, 'Error', _errorText);
-        }
-      });
-      _resetSingularBillList();
-      _resetLineItem();
-      _resetBillDate(resetDateRange: true);
-      _resetCollectionDate(resetDateRange: true);
+      if (mounted) {
+        setState(() {
+          _generatingBill = false;
+          if (_errorText.isNotEmpty) {
+            showInfoDialog(context, 'Error', _errorText);
+          }
+        });
+        _resetSingularBillList();
+        _resetLineItem();
+        _resetBillDate(resetDateRange: true);
+        _resetCollectionDate(resetDateRange: true);
+      }
     }
   }
 
