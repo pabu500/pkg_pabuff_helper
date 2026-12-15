@@ -10,6 +10,7 @@ import 'package:buff_helper/pag_helper/model/mdl_pag_user.dart';
 import 'package:buff_helper/pag_helper/model/scope/mdl_pag_scope_profile.dart';
 import 'package:buff_helper/pag_helper/pag_project_repo.dart';
 import 'package:buff_helper/pag_helper/wgt/app/ems/wgt_tenant_deposit.dart';
+import 'package:buff_helper/pag_helper/wgt/wgt_comm_button.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -54,12 +55,16 @@ void main() {
         final body = jsonDecode(req.body)['request'];
         expect(body['scope']['project_name'], 'cw_p2');
         expect(body['tenant_id'], '2');
-        if (action == 'preview') expect(body['amount'], '1234.50');
+        if (action == 'preview' && body['entry_type'] != 'cancel_contra') {
+          expect(body['amount'], '1234.50');
+        }
         final view = {
           'can_write': true,
           'lc_status': 'offb',
           'last_id': '42',
-          'rows': [],
+          'rows': [
+            {'id': '42', 'entry_type': 'contra', 'amount': '-2000'},
+          ],
           'today': '2026-12-15',
           'last_date': '2026-12-01',
           'earliest_contra': '2026-12-03',
@@ -69,6 +74,10 @@ void main() {
           'debt': '2100',
           'contra_limit': '2100',
           'refund_limit': '1500',
+          if (calls.length == 1)
+            'cancel_reason': '["Payment must be released","Remove the payment applications first"]'
+          else
+            'cancel_id': '42',
         };
         final preview = {
           'before': '2500',
@@ -114,14 +123,47 @@ void main() {
         await pumpTransition();
         expect(find.text('Tenant: 123 (Tenant, Shop)'), findsOneWidget);
         expect(find.text('offb'), findsOneWidget);
+        expect(
+          find.text(
+            'This contra cannot be cancelled.\n'
+            '• Payment must be released\n'
+            '• Remove the payment applications first',
+          ),
+          findsOneWidget,
+        );
+        expect(find.byTooltip('Cancel contra'), findsNothing);
+        await tester.tap(find.byTooltip('Refresh'));
+        await pumpTransition();
+        await tester.tap(find.byTooltip('Cancel contra'));
+        await pumpTransition();
+        const entryShape = RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(5)),
+        );
+        expect(
+          tester.widget<BottomSheet>(find.byType(BottomSheet)).shape,
+          entryShape,
+        );
+        await tester.enterText(find.byType(TextFormField).last, 'Test');
+        await tester.tap(find.text('Review'));
+        await pumpTransition();
+        expect(find.text('Confirm contra cancellation'), findsOneWidget);
+        expect(
+          find.textContaining('cancel_contra', findRichText: true),
+          findsNothing,
+        );
+        await tester.tap(find.text('Cancel'));
+        await pumpTransition();
+        await tester.tap(find.text('Close').last);
+        await pumpTransition();
         for (final action in [
           'Top-up',
           'Refund',
           'Contra',
           'Set Requirement',
         ]) {
-          await tester.tap(find.text(action));
+          await tester.tap(find.widgetWithText(WgtCommButton, action));
           await pumpTransition();
+          expect(tester.widget<Dialog>(find.byType(Dialog)).shape, entryShape);
           for (final value in ['1,000.00', '2,500.00', '-1,500.00']) {
             expect(
               find.descendant(
@@ -147,7 +189,7 @@ void main() {
             await pumpTransition();
           }
         }
-        expect(calls, ['get_soa', 'preview']);
+        expect(calls, ['get_soa', 'get_soa', 'preview', 'preview']);
       }, () => client);
     },
   );

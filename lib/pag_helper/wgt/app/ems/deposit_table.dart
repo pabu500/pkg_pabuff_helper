@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
 
 const depositMethods = {'giro': 'GIRO', 'non_giro': 'Non-GIRO'};
@@ -46,6 +48,25 @@ String depositReason(String reason) => reason.replaceAllMapped(
   RegExp(r'(balance of )(-?\d+(?:\.\d{1,2})?)(?=[; ]|$)'),
   (m) => '${m[1]}${depositMoney(m[2])}',
 );
+
+// ORE returns a plain explanation or a JSON-encoded list of reversal checks.
+String depositCancellationMessage(Object? value) {
+  const fallback = 'This contra cannot be cancelled.';
+  if (value is String && value.trimLeft().startsWith('[')) {
+    try {
+      value = jsonDecode(value);
+    } on FormatException {
+      return fallback;
+    }
+  }
+  final reasons = (value is List ? value : [value])
+      .whereType<String>()
+      .map((s) => s.trim())
+      .where((s) => s.isNotEmpty)
+      .map(depositReason);
+  if (reasons.isEmpty) return fallback;
+  return [fallback, ...reasons.map((s) => '• $s')].join('\n');
+}
 
 Future<void> populateDepositFigures(
   List<DepositMap> rows,

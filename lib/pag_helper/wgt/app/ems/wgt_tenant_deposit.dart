@@ -69,6 +69,10 @@ class WgtTenantDeposit extends StatefulWidget {
 }
 
 class _Statement extends State<WgtTenantDeposit> {
+  static const _entryShape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.all(Radius.circular(5)),
+  );
+
   DepositMap? data;
   String? error;
   bool busy = false;
@@ -115,13 +119,15 @@ class _Statement extends State<WgtTenantDeposit> {
         ? await showDialog<bool>(
             context: context,
             barrierDismissible: false,
-            builder: (_) => Dialog(child: form),
+            builder: (_) => Dialog(shape: _entryShape, child: form),
           )
         : await showModalBottomSheet<bool>(
             context: context,
             isScrollControlled: true,
             isDismissible: false,
             enableDrag: false,
+            shape: _entryShape,
+            clipBehavior: Clip.antiAlias,
             builder: (_) => form,
           );
     if (mounted && saved == true) await refresh();
@@ -225,7 +231,7 @@ class _Statement extends State<WgtTenantDeposit> {
               if (view['earliest_contra'] != null)
                 Text("Earliest contra date   ${view['earliest_contra']}"),
               if (view['cancel_reason'] != null)
-                Text(depositReason(view['cancel_reason'])),
+                Text(depositCancellationMessage(view['cancel_reason'])),
             ],
             Expanded(
               child: SingleChildScrollView(
@@ -335,8 +341,10 @@ class _EntryState extends State<_Entry> {
         final confirmed = await showDialog<bool>(
           context: context,
           builder: (_) => WgtConfirmBox(
-            title: 'Confirm $label',
-            opName: action,
+            title: action == 'cancel_contra'
+                ? 'Confirm contra cancellation'
+                : 'Confirm $label',
+            opName: action == 'cancel_contra' ? 'contra cancellation' : action,
             itemCount: 1,
             onConfirm: () {},
             confirmResult: true,

@@ -4,6 +4,20 @@ import 'package:buff_helper/pag_helper/wgt/app/ems/deposit_table.dart';
 import 'package:buff_helper/pag_helper/wgt/app/ems/wgt_tenant_termination_dialog.dart';
 
 void main() {
+  test('cancellation explanations preserve text and hide wire formatting', () {
+    const heading = 'This contra cannot be cancelled.';
+    expect(
+      depositCancellationMessage('Only the latest payment can be undone.'),
+      '$heading\n• Only the latest payment can be undone.',
+    );
+    expect(
+      depositCancellationMessage(['Bill 8 has a balance of 1200']),
+      '$heading\n• Bill 8 has a balance of 1,200.00',
+    );
+    expect(depositCancellationMessage('[]'), heading);
+    expect(depositCancellationMessage('[invalid'), heading);
+  });
+
   test('only requirement accepts zero, use cents and normal methods', () {
     for (final bad in ['0', '-1', '10.009', '1e4', '']) {
       expect(validateDepositAmount(bad, requirement: false), isNotNull);
