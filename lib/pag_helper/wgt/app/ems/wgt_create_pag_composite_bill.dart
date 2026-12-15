@@ -213,7 +213,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
     } catch (err) {
       if (!mounted) return;
       dev.log('Error generating bill: $err');
-      _errorText = billGenerationError(err, defaultErrorText);
+      _errorText = getErrorText(err, defaultErrorText: defaultErrorText);
       showInfoDialog(context, 'Error', _errorText);
     } finally {
       if (mounted) setState(() => _generatingBill = false);

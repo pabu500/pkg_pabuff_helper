@@ -225,9 +225,9 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
     } catch (error) {
       if (!mounted || version != _manualLookupVersion) return;
       setState(() {
-        _manualMeterError = getManualMeterBillingError(
+        _manualMeterError = getErrorText(
           error,
-          fallback: 'Unable to get tenant meters. Please try again.',
+          defaultErrorText: 'Unable to get tenant meters. Please try again.',
         );
       });
     } finally {

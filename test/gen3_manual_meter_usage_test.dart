@@ -437,12 +437,18 @@ void main() {
     var lookups = 0;
     final submitted = <Map>[];
     const autoError = "group's meters changed. Generate this period with manual meter billing.";
-    const manualError = 'Refresh stale intervals.';
+    const manualError = 'A bill already exists for this tenant and period';
+    const internalErrors = [
+      'ERROR: column "x" does not exist',
+      'Cannot invoke "String.trim()" because "value" is null',
+      'Failed to insert bill meter group: duplicate key',
+    ];
     Finder generate() => find.widgetWithText(WgtCommButton, 'Generate Bill');
     WgtCommButton button() => tester.widget<WgtCommButton>(generate());
     Future<void> dismiss(String message) async {
       await tester.pumpAndSettle();
       expect(find.textContaining(message), findsWidgets);
+      expect(find.textContaining('m:'), findsNothing);
       Navigator.of(tester.element(find.text('Error').last)).pop();
       await tester.pumpAndSettle();
     }
@@ -464,6 +470,13 @@ void main() {
       picker('Set Collection End Date').onDateChanged!(DateTime(2026, 2, 28));
       await tester.pump();
       expect(button().enabled, isTrue);
+      for (final error in internalErrors) {
+        await button().onPressed!();
+        await dismiss('Error generating bill');
+        expect(find.textContaining(error), findsNothing);
+        expect(button().enabled, isTrue);
+        expect(picker('Set Bill Date').initialDate, DateTime(2026, 2, 2));
+      }
       final submit = button().onPressed!;
       submit();
       submit();
@@ -518,10 +531,14 @@ void main() {
           ]);
         case 'gen_bill':
           submitted.add(jsonDecode(request.body)['request']);
+          if (submitted.length <= internalErrors.length) {
+            final error = internalErrors[submitted.length - 1];
+            return http.Response(jsonEncode({'error': {'message': error}}), 409);
+          }
           writes++;
           if (writes == 3) return _result('bill_info', {'bill_name': 'retry-bill'});
           return http.Response(jsonEncode({
-            'error': {'message': writes == 1 ? autoError : manualError},
+            'error': {'message': writes == 1 ? 'm:$autoError' : 'm:$manualError'},
           }), 409);
         default:
           fail('Unexpected request: ${request.url.path}');

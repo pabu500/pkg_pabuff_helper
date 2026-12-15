@@ -12,16 +12,6 @@ import '../model/mdl_pag_app_config.dart';
 // Period-aware assignment history is currently available for CW P2 only.
 const manualMeterBillingProject = 'cw_p2';
 
-String getManualMeterBillingError(Object error, {required String fallback}) {
-  // The signed billing wrapper surfaces an API error as a plain Exception.
-  // Preserve actionable messages even when the service omits terminal punctuation.
-  final message = error.toString();
-  final displayError = message.startsWith('Exception: ') && !message.endsWith('.')
-      ? '$message.'
-      : error;
-  return getErrorText(displayError, defaultErrorText: fallback);
-}
-
 Future<dynamic> getUsageFactor2(MdlPagAppConfig appConfig,
     Map<String, String> queryMap, MdlPagSvcClaim svcClaim) async {
   svcClaim.svcName = PagSvcType.oresvc2.name;

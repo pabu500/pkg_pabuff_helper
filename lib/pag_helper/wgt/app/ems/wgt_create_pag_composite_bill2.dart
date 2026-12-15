@@ -242,7 +242,7 @@ class _WgtCreatePagCompositeBill2State
       if (!mounted) return;
       dev.log('Error generating bill: $err');
       if (manual) _manualRefusal.value++;
-      _errorText = billGenerationError(err, defaultErrorText);
+      _errorText = getErrorText(err, defaultErrorText: defaultErrorText);
       showInfoDialog(context, 'Error', _errorText);
     } finally {
       if (mounted) setState(() => _generatingBill = false);
