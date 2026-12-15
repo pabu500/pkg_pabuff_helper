@@ -1,3 +1,4 @@
+import 'package:buff_helper/pag_helper/wgt/app/ems/wgt_tenant_deposit.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -117,7 +118,9 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
 
   bool _isTenantUser = false;
 
-  bool get isEditableByAcl => widget.isEditableByAcl;
+  bool _deposits = false;
+  bool get isEditableByAcl => widget.isEditableByAcl &&
+      widget.itemInfoMap?['payment_method'] != 'deposit_contra';
 
   bool get _isEmsMeterGroup {
     if (widget.itemKind != PagItemKind.meterGroup) return false;
@@ -759,6 +762,13 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
 
     _loggedInUser =
         Provider.of<PagUserProvider>(context, listen: false).currentUser;
+    if (widget.itemKind == PagItemKind.tenant &&
+        _loggedInUser?.selectedScope.projectProfile?.name == 'cw_p2') {
+      _deposits = true;
+      depositsEnabled(widget.appConfig, _loggedInUser!).then((enabled) {
+        if (mounted) setState(() => _deposits = enabled);
+      });
+    }
     _itemDisplayName = widget.itemDisplayName;
     _fieldUpdated = false;
     if (_supportsLogo &&
@@ -1363,6 +1373,8 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
             'address_line_3',
           }.contains(field['col_key']);
 
+      final protected = _deposits && {'deposit_amount', 'deposit_amount_collected'}
+          .contains(field['col_key']);
       final currentValue = field['value'] ?? field['val'] ?? '';
       final isPdm =
           _loggedInUser?.selectedScope.projectProfile?.name == 'sp_pdm';
@@ -1371,7 +1383,7 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
               padding: const EdgeInsets.only(top: 5.0),
               child: WgtViewEditField(
                   width: width,
-                  editable: isEditableByAcl && (field['editable'] ?? false),
+                  editable: !protected && isEditableByAcl && (field['editable'] ?? false),
                   showCopy: field['show_copy'] ?? false,
                   useDatePicker: field['useDatePicker'] ?? false,
                   showLabel: true,
@@ -1433,7 +1445,7 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
           : field['widget'] == 'dropdown' && field['value_list'] != null
               ? WgtViewEditDropdown(
                   width: width,
-                  readOnly: !(isEditableByAcl && (field['editable'] ?? false)),
+                  readOnly: !(!protected && isEditableByAcl && (field['editable'] ?? false)),
                   hasFocus: _currentField == field['col_key'],
                   showLabel: true,
                   labelWidth: labelWidth,

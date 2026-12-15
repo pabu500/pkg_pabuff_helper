@@ -22,6 +22,7 @@ enum PageSection {
   taskTypeList,
   tenantList,
   tenantSoA,
+  tenantDeposit,
   tenantUsage,
   userList,
 }
@@ -63,7 +64,7 @@ enum PagPageRoute {
     'Tenant Manager',
     'tenant_manager',
     Symbols.location_away,
-    [PageSection.tenantList, PageSection.tenantUsage, PageSection.tenantSoA],
+    [PageSection.tenantList, PageSection.tenantUsage, PageSection.tenantSoA, PageSection.tenantDeposit],
     {
       PageSection.tenantSoA: [PageSectionView.landlordOpsView],
     },

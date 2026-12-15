@@ -18,6 +18,7 @@ class _TerminationDialogState extends State<WgtTenantTerminationDialog> {
   String _remark = '';
   @override
   Widget build(BuildContext context) {
+    final manual = widget.info['requires_deposit_confirmation'] != false;
     final bill = widget.info['final_bill'] as Map? ?? {};
     final phrase = 'terminate ${widget.tenantName}';
     return WgtConfirmBox(
@@ -25,9 +26,9 @@ class _TerminationDialogState extends State<WgtTenantTerminationDialog> {
       opName: 'terminate_tenant',
       itemCount: 1,
       keyInConfirmStrList: [phrase],
-      confirmEnabled: _returned,
+      confirmEnabled: manual ? _returned : widget.info['deposit_settled'] == true,
       confirmResult: {
-        'deposit_return_confirmed': 'true',
+        if (manual) 'deposit_return_confirmed': 'true',
         'deposit_return_remark': _remark,
       },
       onConfirm: () {},
@@ -46,6 +47,9 @@ class _TerminationDialogState extends State<WgtTenantTerminationDialog> {
             Text(
               'Deposit amount: ${widget.info['deposit_amount'] ?? 'not recorded'}',
             ),
+            if (!manual)
+              Text("Deposit settled   Balance ${widget.info['deposit_balance']}")
+            else
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               value: _returned,

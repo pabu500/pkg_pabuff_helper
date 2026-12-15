@@ -1095,6 +1095,11 @@ class _WgtPagEditCommitList2State extends State<WgtPagEditCommitList2> {
       PagMeterCommType commType = PagMeterCommType.byValue(tagText);
       tagLabel = commType.tag;
       tagColor = commType.color.withAlpha(130);
+    } else if (configItem['col_key'] == 'payment_method' &&
+        tagText == 'deposit_contra') {
+      tagLabel = 'Deposit Contra';
+      tagTooltip = 'Deposit Contra';
+      tagColor = Theme.of(context).colorScheme.primary.withAlpha(130);
     } else if (configItem['col_key'] == 'payment_method') {
       PagPaymentMethod paymentMethod = PagPaymentMethod.byValue(tagText);
       tagLabel = paymentMethod.tag;

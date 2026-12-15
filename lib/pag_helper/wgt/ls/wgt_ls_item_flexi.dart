@@ -1,3 +1,4 @@
+import 'package:buff_helper/pag_helper/wgt/app/ems/wgt_tenant_deposit.dart';
 import '../../comm/comm_ex.dart' show ex2;
 import 'landlord_logo_response.dart';
 import 'tenant_bill_columns.dart';
@@ -1764,12 +1765,13 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
   }
 
   void _addViewSoAColumn(MdlPagListController listController) {
+    final deposit = widget.aclResLabel == 'ems.tenantManager.tenantDeposit';
     MdlListColController appCtxCol = MdlListColController(
       colKey: 'detail',
-      colTitle: 'SoA',
+      colTitle: deposit ? 'Deposit' : 'SoA',
       includeColKeyAsFilter: false,
       showColumn: true,
-      colWidth: 45,
+      colWidth: deposit ? 85 : 45,
       colWidgetType: PagColWidgetType.CUSTOM,
       getCustomWidget: (item, fullList) {
         bool showDetail = true;
@@ -1781,7 +1783,13 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                 : () {
                     xtShowModelBottomSheet(
                       context,
-                      WgtTenantSoA2(
+                      deposit
+                          ? WgtTenantDeposit(
+                              appConfig: widget.appConfig,
+                              loggedInUser: loggedInUser!,
+                              tenantInfo: item,
+                            )
+                          : WgtTenantSoA2(
                         appConfig: widget.appConfig,
                         loggedInUser: loggedInUser!,
                         pagAppContext: widget.pagAppContext!,
