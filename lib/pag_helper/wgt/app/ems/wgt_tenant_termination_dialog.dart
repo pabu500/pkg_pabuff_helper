@@ -1,3 +1,4 @@
+import 'deposit_table.dart' show depositMoney;
 import 'package:material_ui/material_ui.dart';
 import 'package:buff_helper/pagrid_helper/batch_op_helper/wgt_confirm_box.dart';
 
@@ -43,12 +44,12 @@ class _TerminationDialogState extends State<WgtTenantTerminationDialog> {
             Text(
               'Unpaid bills: ${(widget.info['unpaid_bills'] as List? ?? []).length}',
             ),
-            Text('SOA balance: ${widget.info['soa_balance'] ?? ''}'),
+            Text('SOA balance: ${manual ? widget.info['soa_balance'] ?? '' : depositMoney(widget.info['soa_balance'])}'),
             Text(
-              'Deposit amount: ${widget.info['deposit_amount'] ?? 'not recorded'}',
+              manual ? 'Deposit amount: ${widget.info['deposit_amount'] ?? 'not recorded'}' : 'Deposit requirement: ${depositMoney(widget.info['deposit_amount'])}',
             ),
             if (!manual)
-              Text("Deposit settled   Balance ${widget.info['deposit_balance']}")
+              Text("Deposit settled   Balance ${depositMoney(widget.info['deposit_balance'])}")
             else
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,

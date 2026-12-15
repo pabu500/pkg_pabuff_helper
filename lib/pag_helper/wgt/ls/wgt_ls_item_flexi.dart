@@ -1,3 +1,4 @@
+import '../app/ems/deposit_table.dart';
 import 'package:buff_helper/pag_helper/wgt/app/ems/wgt_tenant_deposit.dart';
 import '../../comm/comm_ex.dart' show ex2;
 import 'landlord_logo_response.dart';
@@ -560,6 +561,7 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
       for (var item in itemList) {
         _entityItems.add(item);
       }
+      if (_isDepositList) _refreshDepositPage();
 
       setState(() {
         if (_currentPage == 1) {
@@ -1764,8 +1766,51 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
     listController.listColControllerList.insert(0, appCtxCol);
   }
 
+  bool get _isDepositList =>
+      widget.aclResLabel == 'ems.tenantManager.tenantDeposit' &&
+      widget.itemKind == PagItemKind.tenant;
+
+  Future<String?>? _depositPage;
+
+  Future<String?> _loadDepositPage() async {
+    try {
+      await populateDepositFigures(
+        _entityItems.toList(),
+        (ids) => depositRequest(widget.appConfig, loggedInUser!, 'get_balances',
+            {'tenant_ids': ids}),
+      );
+      return null;
+    } catch (error) {
+      return error.toString();
+    }
+  }
+
+  void _refreshDepositPage() {
+    if (!_isDepositList || !mounted) return;
+    setState(() {
+      _paneResultKey = UniqueKey();
+      _depositPage = _loadDepositPage();
+    });
+  }
+
+  Widget _depositList() => FutureBuilder<String?>(
+    future: _depositPage,
+    builder: (context, result) {
+      if (result.connectionState != ConnectionState.done) {
+        return const WgtPagWait();
+      }
+      if (result.data case final String message) {
+        return Column(mainAxisSize: MainAxisSize.min, children: [
+          getErrorTextPrompt(context: context, errorText: message),
+          TextButton(onPressed: _refreshDepositPage, child: const Text('Retry')),
+        ]);
+      }
+      return getResultList();
+    },
+  );
+
   void _addViewSoAColumn(MdlPagListController listController) {
-    final deposit = widget.aclResLabel == 'ems.tenantManager.tenantDeposit';
+    final deposit = _isDepositList;
     MdlListColController appCtxCol = MdlListColController(
       colKey: 'detail',
       colTitle: deposit ? 'Deposit' : 'SoA',
@@ -1797,7 +1842,9 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                         view: widget.soaView,
                         aclResLabel: widget.aclResLabel,
                       ),
-                      onClosed: () {},
+                      onClosed: () {
+                        if (deposit) _refreshDepositPage();
+                      },
                     );
                   },
             child: Icon(
@@ -1811,6 +1858,26 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
       },
     );
     listController.listColControllerList.insert(0, appCtxCol);
+    if (deposit) {
+      for (final field in depositFigures.entries) {
+        final key = 'deposit_view_${field.key}';
+        listController.listColControllerList.add(MdlListColController(
+          colKey: key,
+          colTitle: field.value,
+          includeColKeyAsFilter: false,
+          includeColKeyAsGroupBy: false,
+          isMutable: false,
+          showEditPanel: false,
+          showColumn: true,
+          colWidth: 130,
+          colWidgetType: PagColWidgetType.CUSTOM,
+          getCustomWidget: (item, _) => Align(
+            alignment: Alignment.centerRight,
+            child: Text(depositMoney(item[key])),
+          ),
+        ));
+      }
+    }
   }
 
   void _addMatchPaymentColumn(MdlPagListController listController) {
@@ -2251,6 +2318,7 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                   }
                   _entityItems.clear();
                   _entityItems.addAll(itemFindResult['item_list']);
+                  if (_isDepositList) _refreshDepositPage();
 
                   setState(() {
                     _totalItemCount = itemFindResult['count'];
@@ -2301,7 +2369,7 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
                       context: context,
                       emptyResultText: 'No result found',
                     )
-            : getResultList(),
+            : _isDepositList ? _depositList() : getResultList(),
       ],
     );
   }
@@ -2591,6 +2659,14 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
               1;
           _sortBy = _queryMap['sort_by']?.toString();
           _sortOrder = _queryMap['sort_order']?.toString();
+        }
+        // WgtListPane fetches subsequent pages and sorts independently.
+        if (_isDepositList) {
+          _entityItems
+            ..clear()
+            ..addAll(result['item_list']);
+          _totalItemCount = result['count'];
+          _refreshDepositPage();
         }
         widget.onResult?.call(result);
       },

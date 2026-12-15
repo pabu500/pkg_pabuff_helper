@@ -10,6 +10,9 @@ import '../../../model/mdl_pag_app_config.dart';
 import '../../../model/mdl_pag_user.dart';
 import '../../wgt_comm_button.dart';
 
+import 'package:buff_helper/xt_ui/wdgt/info/get_error_text_prompt.dart';
+
+import '../../../def_helper/dh_pag_tenant.dart' show PagTenantLcStatus;
 import 'deposit_table.dart';
 
 Future<DepositMap> depositRequest(
@@ -18,7 +21,7 @@ Future<DepositMap> depositRequest(
   String action,
   DepositMap data,
 ) async {
-  final read = action == 'status' || action == 'get_soa';
+  final read = const {'status', 'get_soa', 'get_balances'}.contains(action);
   final result = await ex(
     endpoint: '/ems/fin/deposit/$action',
     crudType: read ? 'read' : 'update',
@@ -101,6 +104,7 @@ class _Statement extends State<WgtTenantDeposit> {
 
   Future<void> open(String action, [Map? row]) async {
     final form = _Entry(
+      tenant: widget.tenantInfo['label']?.toString() ?? '',
       action: action,
       row: row,
       view: data!,
@@ -126,54 +130,80 @@ class _Statement extends State<WgtTenantDeposit> {
   @override
   Widget build(BuildContext context) {
     final view = data;
+    final account =
+        widget.tenantInfo['account_number']?.toString().trim() ?? '';
+    final name = widget.tenantInfo['name'] ?? '';
+    final label = widget.tenantInfo['label'] ?? '';
+    final status = PagTenantLcStatus.byValue(view?['lc_status']);
     return Padding(
       padding: const EdgeInsets.all(20),
       child: Column(
         children: [
-          Row(
+          Stack(
+            alignment: Alignment.center,
             children: [
-              const Spacer(),
-              Flexible(
-                flex: 4,
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 96),
                 child: Text(
                   'Deposit Statement of Account',
-                  style: Theme.of(context).textTheme.titleLarge,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: Theme.of(context).hintColor,
+                  ),
                 ),
               ),
-              const Spacer(),
-              IconButton(
-                onPressed: busy ? null : refresh,
-                tooltip: 'Refresh',
-                icon: const Icon(Icons.refresh),
-              ),
-              IconButton(
-                onPressed: () => Navigator.pop(context),
-                tooltip: 'Close',
-                icon: const Icon(Icons.close),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  IconButton(
+                    onPressed: busy ? null : refresh,
+                    tooltip: 'Refresh',
+                    icon: const Icon(Icons.refresh),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    tooltip: 'Close',
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
               ),
             ],
           ),
-          Text(
-            "${widget.tenantInfo['label'] ?? ''}   ${widget.tenantInfo['name'] ?? ''}   ${view?['lc_status'] ?? ''}",
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            children: [
+              Text(
+                account.isEmpty
+                    ? 'Tenant: $name ($label)'
+                    : 'Tenant: $account ($name, $label)',
+                style: TextStyle(
+                  fontSize: 16,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+              if (view != null)
+                Tooltip(
+                  message: status.label,
+                  child: DepositTag(
+                    status.tag,
+                    color: status.color.withAlpha(160),
+                  ),
+                ),
+            ],
           ),
           if (busy) const LinearProgressIndicator(),
-          if (error != null) Text(error!),
+          if (error != null)
+            getErrorTextPrompt(
+              context: context,
+              errorText: depositReason(error!),
+            ),
           if (view != null) ...[
             const SizedBox(height: 16),
-            Wrap(
-              spacing: 24,
-              children: [
-                for (final e in const {
-                  'requirement': 'Total Requirement',
-                  'balance': 'Balance',
-                  'shortfall': 'Shortfall',
-                }.entries)
-                  Text(
-                    '${e.value}   ${view[e.key]}',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-              ],
-            ),
+            DepositSummary(view),
             const SizedBox(height: 16),
             if (view['can_write'] == true) ...[
               Wrap(
@@ -189,10 +219,13 @@ class _Statement extends State<WgtTenantDeposit> {
               ),
               for (final a in ['contra', 'refund'])
                 if ((view['${a}_reason'] ?? '') != '')
-                  Text("${depositActions[a]}   ${view['${a}_reason']}"),
+                  Text(
+                    "${depositActions[a]}   ${depositReason(view['${a}_reason'])}",
+                  ),
               if (view['earliest_contra'] != null)
                 Text("Earliest contra date   ${view['earliest_contra']}"),
-              if (view['cancel_reason'] != null) Text(view['cancel_reason']),
+              if (view['cancel_reason'] != null)
+                Text(depositReason(view['cancel_reason'])),
             ],
             Expanded(
               child: SingleChildScrollView(
@@ -213,12 +246,14 @@ class _Entry extends StatefulWidget {
   const _Entry({
     required this.action,
     required this.row,
+    required this.tenant,
     required this.view,
     required this.request,
     required this.user,
   });
   final String action;
   final Map? row;
+  final String tenant;
   final DepositMap view;
   final Future<DepositMap> Function(String, DepositMap) request;
   final MdlPagUser user;
@@ -228,10 +263,9 @@ class _Entry extends StatefulWidget {
 
 class _EntryState extends State<_Entry> {
   final form = GlobalKey<FormState>();
-  String amount = '',
-      remark = '',
-      reference = '',
-      method = depositMethods.keys.first;
+  final amountController = TextEditingController();
+  String get amount => amountController.text.trim().replaceAll(',', '');
+  String remark = '', reference = '', method = depositMethods.keys.first;
   DateTime? date;
   bool busy = false;
   String? error;
@@ -246,6 +280,20 @@ class _EntryState extends State<_Entry> {
     date = today;
   }
 
+  @override
+  void dispose() {
+    amountController.dispose();
+    super.dispose();
+  }
+
+  void formatAmount() {
+    final value = amountController.text.trim();
+    if (validateDepositAmount(value, requirement: action == 'requirement') ==
+        null) {
+      amountController.text = depositMoney(value);
+    }
+  }
+
   String _uuid() {
     final random = Random.secure();
     final bytes = List<int>.generate(16, (_) => random.nextInt(256));
@@ -257,6 +305,7 @@ class _EntryState extends State<_Entry> {
 
   Future<void> post() async {
     if (busy || !form.currentState!.validate()) return;
+    formatAmount();
     setState(() {
       busy = true;
       error = null;
@@ -270,7 +319,7 @@ class _EntryState extends State<_Entry> {
           if (widget.row != null)
             'reverses_id': widget.row!['id'].toString()
           else ...{
-            'amount': amount.trim(),
+            'amount': amount,
             'entry_timestamp': date!.toIso8601String().split('T').first,
           },
           if (receipt) ...{
@@ -291,17 +340,12 @@ class _EntryState extends State<_Entry> {
             itemCount: 1,
             onConfirm: () {},
             confirmResult: true,
-            footerWidget: Text(
-              [
-                if (amount.isNotEmpty) '$label   $amount',
-                if (receipt) '${depositMethods[method]}   $reference',
-                if (widget.row == null) "Date   ${fields['entry_timestamp']}",
-                "Balance   ${preview['before']} → ${preview['after']}",
-                "Requirement   ${preview['requirement']}     Shortfall   ${preview['shortfall']}",
-                if (preview['debt_after'] != null)
-                  "Debt after   ${preview['debt_after']}",
-                remark,
-              ].join('\n'),
+            footerWidget: DepositConfirmation(
+              tenant: widget.tenant,
+              action: action,
+              fields: fields,
+              preview: preview,
+              original: widget.row,
             ),
           ),
         );
@@ -349,7 +393,20 @@ class _EntryState extends State<_Entry> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(label, style: Theme.of(context).textTheme.titleLarge),
+                Text(
+                  action == 'requirement' || widget.row != null
+                      ? label
+                      : 'Deposit $label',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                if (action == 'topup')
+                  const Text('Record a deposit paid by the tenant.'),
+                if (action == 'requirement')
+                  const Text(
+                    'Change the total required without moving any money.',
+                  ),
+                if (action == 'contra')
+                  const Text('Use the deposit to settle what the tenant owes.'),
                 if (action == 'refund')
                   const Text(
                     'Record money already returned. No transfer will be sent.',
@@ -358,25 +415,31 @@ class _EntryState extends State<_Entry> {
                   const Text('Reverse only a mistake or money received back.'),
                 if (widget.row != null)
                   Text(
-                    "${widget.row!['entry_timestamp']}   ${widget.row!['entry_type']}   ${widget.row!['amount'] ?? widget.row!['requirement_amount']}",
+                    "${widget.row!['entry_timestamp']}   ${widget.row!['entry_type']}   ${depositMoney(widget.row!['amount'] ?? widget.row!['requirement_amount'])}",
                   ),
-                if (view['${action}_limit'] != null)
-                  Text("Maximum   ${view['${action}_limit']}"),
                 if (widget.row == null) ...[
-                  TextFormField(
-                    enabled: enabled,
-                    decoration: InputDecoration(
-                      labelText: action == 'requirement'
-                          ? 'New total requirement'
-                          : 'Amount',
-                    ),
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    onChanged: (v) => amount = v,
-                    validator: (v) => validateDepositAmount(
-                      v,
-                      requirement: action == 'requirement',
+                  const SizedBox(height: 12),
+                  DepositSummary(view, action: action),
+                  const SizedBox(height: 12),
+                  Focus(
+                    onFocusChange: (focused) {
+                      if (!focused) formatAmount();
+                    },
+                    child: TextFormField(
+                      controller: amountController,
+                      enabled: enabled,
+                      decoration: InputDecoration(
+                        labelText: action == 'requirement'
+                            ? 'New total requirement (SGD)'
+                            : 'Amount (SGD)',
+                      ),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      validator: (v) => validateDepositAmount(
+                        v,
+                        requirement: action == 'requirement',
+                      ),
                     ),
                   ),
                   FormField<DateTime>(
@@ -407,7 +470,15 @@ class _EntryState extends State<_Entry> {
                             field.didChange(null);
                           },
                         ),
-                        if (field.hasError) Text(field.errorText!),
+                        if (action == 'contra')
+                          Text(
+                            "Earliest date allowed  ${view['earliest_contra']}",
+                          ),
+                        if (field.hasError)
+                          getErrorTextPrompt(
+                            context: context,
+                            errorText: field.errorText!,
+                          ),
                       ],
                     ),
                   ),
@@ -447,7 +518,11 @@ class _EntryState extends State<_Entry> {
                       ? 'Enter a reason'
                       : null,
                 ),
-                if (error != null) Text(error!),
+                if (error != null)
+                  getErrorTextPrompt(
+                    context: context,
+                    errorText: depositReason(error!),
+                  ),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
