@@ -1,3 +1,4 @@
+import 'wgt_tenant_deposit.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -41,12 +42,14 @@ class WgtSoaCorrectionState extends State<WgtSoaCorrection> {
   List<Map<String, dynamic>> _visibleRows = [];
   bool _candidatesReady = false;
   int _viewRevision = 0;
-  Future<dynamic> _call(String action, [Map<String, dynamic> body = const {}]) {
+  Future<dynamic> _call(String action, [Map<String, dynamic> body = const {}]) async {
     if (widget.request != null) return widget.request!(action, body);
     return ex(
       endpoint: '/ems/fin/soa_correction/$action',
       crudType: action == 'commit' ? 'update' : 'read',
       opStr: 'review SOA reversal',
+      authenticated: action == 'commit' && body['op_type'] == 'remove_payment_apply' &&
+          await depositsEnabled(widget.appConfig, widget.user),
       structuredErrors: true,
       appConfig: widget.appConfig,
       queryMap: {

@@ -1,3 +1,4 @@
+import 'app/ems/wgt_tenant_deposit.dart';
 import 'dart:convert';
 import 'dart:developer' as dev;
 
@@ -77,10 +78,14 @@ class _WgtAppContextMenuState extends State<WgtAppContextMenu> {
     }
   }
 
+  bool _showDeposits = false;
+
   List<String> _getMenuResLabels(PagPageRoute pageRoute) {
     return <String>[
       getResNameByPageRoute(widget.appContext, pageRoute),
-      ...pageRoute.pageSectionList.map((pageSection) =>
+      ...pageRoute.pageSectionList
+          .where((section) => section != PageSection.tenantDeposit || _showDeposits)
+          .map((pageSection) =>
           getResNameByPageRouteSection(
               widget.appContext, pageRoute, pageSection)!),
       if (pageRoute == PagPageRoute.tenantManager)
@@ -123,6 +128,11 @@ class _WgtAppContextMenuState extends State<WgtAppContextMenu> {
       return;
     }
 
+    final deposits = routes.contains(PagPageRoute.tenantManager) &&
+        widget.loggedInUser.selectedScope.isAtScopeType(PagScopeType.project) &&
+        await depositsEnabled(widget.appConfig, widget.loggedInUser);
+    if (!mounted || requestGeneration != _aclRequestGeneration) return;
+    _showDeposits = deposits;
     final operation = AclOperation.read.name;
     final resourceLabelsByRoute = <PagPageRoute, List<String>>{
       for (final route in routes) route: _getMenuResLabels(route),
