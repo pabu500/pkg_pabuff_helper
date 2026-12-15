@@ -112,9 +112,17 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
   final List<Map<String, dynamic>> _assignedTpInfoList = [];
 
   late final _paymentHold = BillPaymentHoldController(widget.appConfig, widget.loggedInUser);
-  void _refreshPaymentHold() { if (mounted) setState(() {}); }
+  void _refreshPaymentHold() { if (mounted) _edit(() {}); }
+
+  void _edit(VoidCallback change) {
+    setState(() {
+      _errorText = '';
+      change();
+    });
+  }
 
   Future<dynamic> _genBill() async {
+    if (_generatingBill || _billResult.isNotEmpty) return;
     if (!_createIniBalBill && !_paymentHold.valid) return;
     if (_totalTenantCount != 1) {
       dev.log('Please select 1 tenant');
@@ -188,7 +196,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
       );
       if (!mounted) return;
       if (result['error'] != null) {
-        dev.log(result['error']);
+        throw Exception(result['error']);
       } else {
         dev.log('Bill generated');
       }
@@ -198,23 +206,17 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
 
       _paymentHold.reset();
       notifyBillWrite(() => widget.onCreated?.call());
+      _resetSingularBillList();
+      _resetLineItem();
+      _resetBillDate(resetDateRange: true);
+      _resetCollectionDate(resetDateRange: true);
     } catch (err) {
+      if (!mounted) return;
       dev.log('Error generating bill: $err');
-
-      _errorText = getErrorText(err, defaultErrorText: defaultErrorText);
+      _errorText = billGenerationError(err, defaultErrorText);
+      showInfoDialog(context, 'Error', _errorText);
     } finally {
-      if (mounted) {
-        setState(() {
-          _generatingBill = false;
-          if (_errorText.isNotEmpty) {
-            showInfoDialog(context, 'Error', _errorText);
-          }
-        });
-        _resetSingularBillList();
-        _resetLineItem();
-        _resetBillDate(resetDateRange: true);
-        _resetCollectionDate(resetDateRange: true);
-      }
+      if (mounted) setState(() => _generatingBill = false);
     }
   }
 
@@ -439,7 +441,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
     _width ??= MediaQuery.of(context).size.width - 130;
 
     bool showBillComponent =
-        !_generatingBill && !(_iniBalBillExists && !_iniBalBillIsReleased);
+        !(_iniBalBillExists && !_iniBalBillIsReleased);
     return _viewOnly
         ? const Center(
             child:
@@ -527,7 +529,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
                   reasonHint: 'Explain why this bill should be generated before matching earlier payments.',
                 ),
                 verticalSpaceSmall,
-                if (_billResult.isEmpty && _errorText.isEmpty)
+                if (_billResult.isEmpty)
                   getGenBillButton(),
                 verticalSpaceTiny,
                 getCheckers(),
@@ -812,7 +814,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
                 singularBillInfo['key'] = singularBillKey;
                 _singularBillInfoList.add(singularBillInfo);
 
-                setState(() {
+                _edit(() {
                   _singularBillWgtList.add(WgtCreatePagSingularBill(
                     appConfig: widget.appConfig,
                     appContext: widget.pagAppContext,
@@ -829,7 +831,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
                       if (index != -1) {
                         _singularBillInfoList[index] = singularBillInfo;
                       }
-                      setState(() {
+                      _edit(() {
                         _timePickerKey = UniqueKey();
 
                         _billDate = null;
@@ -915,7 +917,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
                           labelText: 'Line Item Label (subject to tax)',
                           hintText: 'Enter line item label (subject to tax)',
                           onChanged: (value) {
-                            setState(() {
+                            _edit(() {
                               _lineItemLabel1 = value;
 
                               if ((_lineItemLabel1 ?? '').isEmpty) {
@@ -929,7 +931,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
                             });
                           },
                           onClear: () {
-                            setState(() {
+                            _edit(() {
                               _lineItemLabel1 = null;
                               if (_lineItemAmountErrorText1 != null) {
                                 _lineItemAmountErrorText1 = null;
@@ -941,7 +943,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
                           validator: (value) {
                             // validaor will prevent _lineItemLabel from being null
                             // for this case need to manually set it to null
-                            setState(() {
+                            _edit(() {
                               _lineItemLabel1 = value;
                             });
 
@@ -953,7 +955,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
                             return null;
                           },
                           onValidate: (result) {
-                            setState(() {
+                            _edit(() {
                               _lineItemLabelErrorText1 = result;
                             });
                           },
@@ -969,7 +971,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
                           hintText: 'Line Item amount (subject to tax) 1',
                           validator: lineItem1Validator,
                           onValidate: (result) {
-                            setState(() {
+                            _edit(() {
                               _lineItemAmountErrorText1 = result;
                             });
 
@@ -978,7 +980,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
                             }
                           },
                           onChanged: (value) {
-                            setState(() {
+                            _edit(() {
                               _lineItemAmount1 = double.tryParse(value);
                               if (_lineItemAmount1 == null) {
                                 if (_lineItemLabelErrorText1 != null) {
@@ -991,7 +993,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
                             });
                           },
                           onClear: () {
-                            setState(() {
+                            _edit(() {
                               _lineItemAmount1 = null;
                               if (_lineItemLabelErrorText1 != null) {
                                 _lineItemLabelErrorText1 = null;
@@ -1027,7 +1029,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
                           hintText:
                               'Enter line item label (NOT subject to tax)',
                           onChanged: (value) {
-                            setState(() {
+                            _edit(() {
                               _lineItemLabel2 = value;
 
                               if ((_lineItemLabel2 ?? '').isEmpty) {
@@ -1041,7 +1043,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
                             });
                           },
                           onClear: () {
-                            setState(() {
+                            _edit(() {
                               _lineItemLabel2 = null;
                               if (_lineItemAmountErrorText2 != null) {
                                 _lineItemAmountErrorText2 = null;
@@ -1053,7 +1055,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
                           validator: (value) {
                             // validaor will prevent _lineItemLabel from being null
                             // for this case need to manually set it to null
-                            setState(() {
+                            _edit(() {
                               _lineItemLabel2 = value;
                             });
 
@@ -1065,7 +1067,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
                             return null;
                           },
                           onValidate: (result) {
-                            setState(() {
+                            _edit(() {
                               _lineItemLabelErrorText2 = result;
                             });
                           },
@@ -1081,7 +1083,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
                           hintText: 'Line Item amount (NOT subject to tax)',
                           validator: lineItem2Validator,
                           onValidate: (result) {
-                            setState(() {
+                            _edit(() {
                               _lineItemAmountErrorText2 = result;
                             });
 
@@ -1090,7 +1092,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
                             }
                           },
                           onChanged: (value) {
-                            setState(() {
+                            _edit(() {
                               _lineItemAmount2 = double.tryParse(value);
                               if (_lineItemAmount2 == null) {
                                 if (_lineItemLabelErrorText2 != null) {
@@ -1103,7 +1105,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
                             });
                           },
                           onClear: () {
-                            setState(() {
+                            _edit(() {
                               _lineItemAmount2 = null;
                               if (_lineItemLabelErrorText2 != null) {
                                 _lineItemLabelErrorText2 = null;
@@ -1138,7 +1140,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
                           labelText: 'Interest Adjustment',
                           hintText: 'Enter interest adjustment',
                           onChanged: (value) {
-                            setState(() {
+                            _edit(() {
                               _lineItemLabel3 = value;
 
                               if ((_lineItemLabel3 ?? '').isEmpty) {
@@ -1152,7 +1154,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
                             });
                           },
                           onClear: () {
-                            setState(() {
+                            _edit(() {
                               _lineItemLabel3 = null;
                               if (_lineItemAmountErrorText3 != null) {
                                 _lineItemAmountErrorText3 = null;
@@ -1164,7 +1166,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
                           validator: (value) {
                             // validaor will prevent _lineItemLabel from being null
                             // for this case need to manually set it to null
-                            setState(() {
+                            _edit(() {
                               _lineItemLabel3 = value;
                             });
 
@@ -1176,7 +1178,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
                             return null;
                           },
                           onValidate: (result) {
-                            setState(() {
+                            _edit(() {
                               _lineItemLabelErrorText3 = result;
                             });
                           },
@@ -1192,7 +1194,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
                           hintText: 'Enter interest adjustment amount',
                           validator: lineItem3Validator,
                           onValidate: (result) {
-                            setState(() {
+                            _edit(() {
                               _lineItemAmountErrorText3 = result;
                             });
 
@@ -1201,7 +1203,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
                             }
                           },
                           onChanged: (value) {
-                            setState(() {
+                            _edit(() {
                               _lineItemAmount3 = double.tryParse(value);
                               if (_lineItemAmount3 == null) {
                                 if (_lineItemLabelErrorText3 != null) {
@@ -1214,7 +1216,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
                             });
                           },
                           onClear: () {
-                            setState(() {
+                            _edit(() {
                               _lineItemAmount3 = null;
                               if (_lineItemLabelErrorText3 != null) {
                                 _lineItemLabelErrorText3 = null;
@@ -1374,7 +1376,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
                         widget.loggedInUser.selectedScope.getProjectTimezone(),
                     label: 'Set Bill Date',
                     onDateChanged: (DateTime selectedDate) {
-                      setState(() {
+                      _edit(() {
                         _billDate = selectedDate;
                         _collectionEndDate = null;
                         _collectionStartDate = null;
@@ -1455,7 +1457,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
                         widget.loggedInUser.selectedScope.getProjectTimezone(),
                     label: 'Set Collection End Date',
                     onDateChanged: (DateTime selectedDate) {
-                      setState(() {
+                      _edit(() {
                         _collectionEndDate = selectedDate;
                         _collectionStartDate = DateTime(
                             _collectionEndDate!.year,
@@ -1498,7 +1500,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
             Checkbox(
               value: _useCustomCollectionStartDate,
               onChanged: (bool? value) {
-                setState(() {
+                _edit(() {
                   _useCustomCollectionStartDate = value ?? false;
                 });
               },
@@ -1536,7 +1538,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
               timeZone: widget.loggedInUser.selectedScope.getProjectTimezone(),
               label: 'Set Collection Start Date',
               onDateChanged: (DateTime selectedDate) {
-                setState(() {
+                _edit(() {
                   _collectionStartDate = selectedDate;
                   _checkCollectionDateOk();
                 });
@@ -1592,7 +1594,7 @@ class _WgtCreatePagCompositeBillState extends State<WgtCreatePagCompositeBill> {
                 ],
               )
         : getErrorTextPrompt(
-            context: context, errorText: defaultErrorText, margin: 13);
+            context: context, errorText: _errorText, margin: 13);
   }
 
   Widget getCheckers() {

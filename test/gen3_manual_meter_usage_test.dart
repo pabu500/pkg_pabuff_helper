@@ -432,6 +432,103 @@ void main() {
     );
   });
 
+  testWidgets('refused auto and manual bills recover without a tenant search', (tester) async {
+    var writes = 0;
+    var lookups = 0;
+    final submitted = <Map>[];
+    const autoError = "group's meters changed. Generate this period with manual meter billing.";
+    const manualError = 'Refresh stale intervals.';
+    Finder generate() => find.widgetWithText(WgtCommButton, 'Generate Bill');
+    WgtCommButton button() => tester.widget<WgtCommButton>(generate());
+    Future<void> dismiss(String message) async {
+      await tester.pumpAndSettle();
+      expect(find.textContaining(message), findsWidgets);
+      Navigator.of(tester.element(find.text('Error').last)).pop();
+      await tester.pumpAndSettle();
+    }
+
+    await http.runWithClient(() async {
+      await _pump(tester, WgtCreatePagCompositeBill2(
+        appConfig: _config, pagAppContext: _context, loggedInUser: _user,
+      ));
+      tester.widget<WgtListSearchItemFlexi>(find.byType(WgtListSearchItemFlexi))
+          .onResult!({'item_list': [_tenant]});
+      await tester.pump();
+      await tester.tap(find.text('Add Singular Bill'));
+      await tester.pump();
+      await _setMonth(tester, 1);
+      WgtDatePicker picker(String label) => tester.widgetList<WgtDatePicker>(
+          find.byType(WgtDatePicker)).singleWhere((w) => w.label == label);
+      picker('Set Bill Date').onDateChanged!(DateTime(2026, 2, 2));
+      await tester.pump();
+      picker('Set Collection End Date').onDateChanged!(DateTime(2026, 2, 28));
+      await tester.pump();
+      expect(button().enabled, isTrue);
+      final submit = button().onPressed!;
+      submit();
+      submit();
+      await dismiss(autoError);
+      expect(writes, 1);
+      expect(button().enabled, isTrue);
+      expect(picker('Set Bill Date').initialDate, DateTime(2026, 2, 2));
+
+      await _setManual(tester);
+      expect(find.textContaining(autoError), findsNothing);
+      await tester.tap(_lookup());
+      await tester.pumpAndSettle();
+      await tester.enterText(_fields().first, '14');
+      await tester.enterText(_fields().last, '17');
+      await tester.pump();
+      expect(button().enabled, isTrue);
+      final manualSubmit = button().onPressed!;
+      manualSubmit();
+      await dismiss(manualError);
+      expect(button().enabled, isFalse);
+      expect(_fields(), findsNothing);
+      await manualSubmit();
+      expect(writes, 2);
+      await tester.tap(_lookup());
+      await tester.pumpAndSettle();
+      expect(find.textContaining(manualError), findsNothing);
+      expect(lookups, 2);
+      expect(find.text('14'), findsOneWidget);
+      expect(find.text('17'), findsNothing);
+      expect(button().enabled, isFalse);
+      await tester.enterText(_fields().last, '19');
+      await tester.pump();
+      expect(picker('Set Collection End Date').initialDate, DateTime(2026, 2, 28));
+      expect(button().enabled, isTrue);
+      await button().onPressed!();
+      await tester.pumpAndSettle();
+      expect(writes, 3);
+      expect(find.text('retry-bill'), findsOneWidget);
+      expect(submitted.last['manual_meter_usage'], [
+        {'interval_id': 'same', 'quantity': 14},
+        {'interval_id': 'new', 'quantity': 19},
+      ]);
+    }, () => MockClient((request) async {
+      switch (request.url.pathSegments.last) {
+        case 'get_payment_hold_access':
+          return _result('payment_hold_access', {'is_authorized': false});
+        case 'get_manual_meter_intervals':
+          lookups++;
+          return _result('manual_meter_intervals', [
+            _interval('same', '1', 'EM-1'),
+            _interval(lookups == 1 ? 'old' : 'new', '2', 'EM-2'),
+          ]);
+        case 'gen_bill':
+          submitted.add(jsonDecode(request.body)['request']);
+          writes++;
+          if (writes == 3) return _result('bill_info', {'bill_name': 'retry-bill'});
+          return http.Response(jsonEncode({
+            'error': {'message': writes == 1 ? autoError : manualError},
+          }), 409);
+        default:
+          fail('Unexpected request: ${request.url.path}');
+      }
+    }));
+  });
+
   testWidgets('Gen3 posts all required meter intervals once at bill level', (
     tester,
   ) async {

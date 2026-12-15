@@ -39,6 +39,7 @@ class WgtCreatePagSingularBill2 extends StatefulWidget {
     required this.toDateTime,
     required this.singularBillKey,
     this.initialManual = false,
+    this.manualRefusal,
     this.width,
     this.sidePadding = const EdgeInsets.only(left: 0, right: 60),
     this.onChanged,
@@ -52,6 +53,7 @@ class WgtCreatePagSingularBill2 extends StatefulWidget {
   final DateTime? toDateTime;
   final UniqueKey singularBillKey;
   final bool initialManual;
+  final ValueNotifier<int>? manualRefusal;
   final double? width;
   final EdgeInsets sidePadding;
   final Function(UniqueKey, Map<String, dynamic>)? onChanged;
@@ -127,7 +129,23 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
                       : {'id': entry.value['id'].toString()},
       };
 
-  void _invalidateManualMeters() {
+  // Never submit a rejected snapshot again. Only a fresh response can
+  // restore a draft, and only for an exact interval ID in this period.
+  final _rejectedQuantities = <String, String>{};
+
+  void _onManualRefusal() {
+    if (_useAutoUsage || !_usesMeterIntervals) return;
+    setState(() {
+      _rejectedQuantities.addAll(_manualQuantities);
+      _invalidateManualMeters(keepDraft: true);
+      _manualMeterError = 'Select Get tenant meters again to refresh the intervals.';
+      _checkUsageOK();
+    });
+    _checkSingularBillReady();
+  }
+
+  void _invalidateManualMeters({bool keepDraft = false}) {
+    if (!keepDraft) _rejectedQuantities.clear();
     _manualLookupVersion++;
     _loadingManualMeters = false;
     _manualMeterError = null;
@@ -153,7 +171,7 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
       return;
     }
     setState(() {
-      _invalidateManualMeters();
+      _invalidateManualMeters(keepDraft: true);
       _loadingManualMeters = true;
       _checkUsageOK();
     });
@@ -194,6 +212,12 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
       }
       setState(() {
         _manualIntervals = intervals;
+        for (final interval in intervals) {
+          final id = interval['interval_id'] as String;
+          final draft = _rejectedQuantities[id];
+          if (draft != null) _manualQuantities[id] = draft;
+        }
+        _rejectedQuantities.clear();
         _manualMeterError = intervals.isEmpty
             ? 'No tenant meter intervals were found for the selected period and tariffs.'
             : null;
@@ -416,8 +440,24 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
   void initState() {
     super.initState();
 
+    widget.manualRefusal?.addListener(_onManualRefusal);
     _selectedFromDateTime = widget.fromDateTime;
     _selectedToDateTime = widget.toDateTime;
+  }
+
+  @override
+  void didUpdateWidget(WgtCreatePagSingularBill2 oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.manualRefusal != widget.manualRefusal) {
+      oldWidget.manualRefusal?.removeListener(_onManualRefusal);
+      widget.manualRefusal?.addListener(_onManualRefusal);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.manualRefusal?.removeListener(_onManualRefusal);
+    super.dispose();
   }
 
   @override
