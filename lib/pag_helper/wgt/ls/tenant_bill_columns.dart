@@ -1,9 +1,28 @@
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../def_helper/dh_list.dart';
 import '../../def_helper/dh_pag_acl.dart';
 import '../../def_helper/dh_pag_item.dart';
 import '../../model/list/mdl_list_col_controller.dart';
+
+const tenantBillLinkWidth = 84.0;
+
+Widget tenantBillLink(VoidCallback onTap) => InkWell(
+  onTap: onTap,
+  child: const Padding(
+    padding: EdgeInsets.symmetric(vertical: 4),
+    child: Text(
+      'view bill',
+      style: TextStyle(
+        fontSize: 14,
+        color: Colors.blue,
+        decoration: TextDecoration.underline,
+        decorationColor: Colors.blue,
+      ),
+    ),
+  ),
+);
 
 bool isTenantBillList(
   PagPortalType? portal,

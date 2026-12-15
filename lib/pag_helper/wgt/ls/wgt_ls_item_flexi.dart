@@ -1706,53 +1706,55 @@ class _WgtListSearchItemFlexiState extends State<WgtListSearchItemFlexi> {
   }
 
   void _addViewBillColumn(MdlPagListController listController) {
+    final tenantBills = isTenantBillList(
+      widget.appConfig.portalType,
+      widget.itemKind,
+      widget.listContextType,
+    );
     MdlListColController appCtxCol = MdlListColController(
       colKey: 'detail',
       colTitle: 'Bill',
       includeColKeyAsFilter: false,
       showColumn: true,
-      colWidth: 45,
+      colWidth: tenantBills ? tenantBillLinkWidth : 45,
       showOnCard: true,
       rowOnCard: 2,
       rowOrder: 3,
       // align: 'right',
       colWidgetType: PagColWidgetType.CUSTOM,
       getCustomWidget: (item, fullList) {
-        bool showDetail = true;
+        void openBill() {
+          xtShowModelBottomSheet(
+            context,
+            WgtPagCompositeBillView(
+              costDecimals: 2,
+              appConfig: widget.appConfig,
+              loggedInUser: loggedInUser!,
+              listContextType: widget.listContextType,
+              billingRecIndexStr: item['id'],
+              defaultBillLcStatusStr: item['lc_status'],
+              modes: item['lc_status'] == 'released' ||
+                      item['lc_status'] == 'pv'
+                  ? const ['wgt', 'pdf']
+                  : const ['wgt'],
+              genTypes: item['lc_status'] == 'released' ||
+                      item['lc_status'] == 'pv'
+                  ? const ['generated', 'released']
+                  : const ['generated'],
+              onUpdate: _markItemUpdated,
+            ),
+            onClosed: _onSheetClosed,
+          );
+        }
+
+        if (tenantBills) return tenantBillLink(openBill);
         return Padding(
-          padding: EdgeInsets.only(
-              right: 0, left: widget.isCompactFinder ? 30.0 : 0.0),
+          padding: EdgeInsets.only(left: widget.isCompactFinder ? 30.0 : 0.0),
           child: InkWell(
-            onTap: !showDetail
-                ? null
-                : () {
-                    xtShowModelBottomSheet(
-                      context,
-                      WgtPagCompositeBillView(
-                        costDecimals: 2,
-                        appConfig: widget.appConfig,
-                        loggedInUser: loggedInUser!,
-                        listContextType: widget.listContextType,
-                        billingRecIndexStr: item['id'],
-                        defaultBillLcStatusStr: item['lc_status'],
-                        modes: item['lc_status'] == 'released' ||
-                                item['lc_status'] == 'pv'
-                            ? const ['wgt', 'pdf']
-                            : const ['wgt'],
-                        genTypes: item['lc_status'] == 'released' ||
-                                item['lc_status'] == 'pv'
-                            ? const ['generated', 'released']
-                            : const ['generated'],
-                        onUpdate: _markItemUpdated,
-                      ),
-                      onClosed: _onSheetClosed,
-                    );
-                  },
+            onTap: openBill,
             child: Icon(
               Symbols.request_quote,
-              color: showDetail
-                  ? Theme.of(context).colorScheme.primary.withAlpha(200)
-                  : Theme.of(context).hintColor.withAlpha(130),
+              color: Theme.of(context).colorScheme.primary.withAlpha(200),
             ),
           ),
         );

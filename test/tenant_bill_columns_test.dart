@@ -42,7 +42,7 @@ const _bill = {
   'billed_total_amount': '25.00',
 };
 
-List<MdlListColController> _columns() => [
+List<MdlListColController> _columns([ValueChanged<String>? openBill]) => [
   MdlListColController(
     colKey: 'billed_total_amount',
     colTitle: 'Total',
@@ -53,7 +53,7 @@ List<MdlListColController> _columns() => [
       colKey: entry.key,
       colTitle: entry.value,
       colWidth: switch (entry.key) {
-        'detail' => 45,
+        'detail' => tenantBillLinkWidth,
         'audit_label' => 180,
         'payment_status' || 'due_status' || 'cycle_str' => 90,
         'from_timestamp' || 'to_timestamp' => 150,
@@ -66,7 +66,9 @@ List<MdlListColController> _columns() => [
           : entry.key.endsWith('_status')
           ? PagColWidgetType.TAG
           : PagColWidgetType.TEXT,
-      getCustomWidget: (row, _) => Text('Open ${row['id']}'),
+      getCustomWidget: (row, _) => openBill == null
+          ? Text('Open ${row['id']}')
+          : tenantBillLink(() => openBill(row['id'])),
     ),
 ];
 
@@ -74,6 +76,7 @@ Widget _list(
   PagPortalType portal, {
   String status = 'overdue',
   VoidCallback? next,
+  ValueChanged<String>? openBill,
   void Function(String, String)? sort,
 }) {
   return MaterialApp(
@@ -95,7 +98,7 @@ Widget _list(
           listPrefix: 'Bill',
           listController: MdlPagListController(
             itemTypeEnum: PagItemKind.bill,
-            listColControllerList: _columns(),
+            listColControllerList: _columns(openBill),
           ),
           listItems: [
             {..._bill, 'due_status': status},
@@ -173,8 +176,13 @@ void main() {
     ) async {
       _setScreen(tester, Size(width, 950));
       var next = false;
+      String? opened;
       await tester.pumpWidget(
-        _list(PagPortalType.pagEmsTp, next: () => next = true),
+        _list(
+          PagPortalType.pagEmsTp,
+          next: () => next = true,
+          openBill: (id) => opened = id,
+        ),
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
@@ -193,7 +201,7 @@ void main() {
         _titles.values,
       );
       for (final value in [
-        'Open 123',
+        'view bill',
         'INV-2026-00012',
         'unpaid',
         'overdue',
@@ -208,6 +216,12 @@ void main() {
         expect(field, findsOneWidget);
         expect(tester.getRect(field).right, lessThanOrEqualTo(width));
       }
+      final link = find.text('view bill');
+      final style = tester.widget<Text>(link).style!;
+      expect(style.color, Colors.blue);
+      expect(style.decoration, TextDecoration.underline);
+      await tester.tap(link);
+      expect(opened, '123');
       await tester.tap(find.byIcon(Icons.navigate_next));
       await tester.pumpAndSettle();
       expect(next, isTrue);
