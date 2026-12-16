@@ -269,7 +269,109 @@ void main() {
       expect(manyMeters.document.pdfPageList.pages.length, greaterThan(1));
     },
   );
+  test('premises group frozen, live and manual locations without changing meter rows', () {
+    final bill = {
+      'tenant_building_address_line_1': ' 42 Example Road ',
+      'tenant_building_address_line_2': ' Main Block ',
+      'tenant_building_address_line_3': 'Example City 123456',
+      'tenant_location_label': '#01-01',
+    };
+    final slots = <Map<String, dynamic>>[
+      {
+        'billed_meter_details': {
+          'sections': [
+            {
+              'rows': [
+                ['Main Block', 'M1', ' #01-01 '],
+                ['Main Block', 'M2', '#02-01'],
+                ['Annex', 'M3', '#01-01'],
+                ['Annex', 'M4', '#01-02'],
+              ],
+              'manual_meter_usage': [
+                {'meter_sn': 'M5', 'meter_location': '#03-01'},
+              ],
+            },
+          ],
+        },
+      },
+      {
+        'tenant_usage_summary': {
+          'meter_group_usage_list': [
+            {
+              'meter_group_usage_summary': {
+                'meter_usage_list': [
+                  for (final unit in ['#02-01', '', '#02-02'])
+                    {
+                      'meter_usage_summary': {
+                        'building_label': 'Main Block',
+                        'location_label': unit,
+                      },
+                    },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ];
+    expect(cwMeterPremisesAddresses(bill, slots), [
+      '42 Example Road, Main Block #01-01 & #02-01 & #02-02, Example City 123456',
+      'Annex #01-01 & #01-02',
+      '#03-01',
+    ]);
+    expect(
+      cwMeterPremisesAddresses({
+        ...bill,
+        'tenant_building_label': 'Main Block',
+        'tenant_building_address_line_2': ' ',
+        'tenant_building_address_line_3': '',
+      }, slots).first,
+      '42 Example Road, #01-01 & #02-01 & #02-02',
+    );
+  });
   for (final gen in [2, 3]) {
+    test(
+      'Gen$gen places the disclosure by the tenant and GIRO under totals',
+      () async {
+        for (final (method, payable, showGiroNote) in [
+          ('giro', 123.0, true),
+          ('tt', 123.0, false),
+          ('giro', 0.0, gen == 2),
+        ]) {
+          final doc = pw.Document(compress: false, verbose: true);
+          final invoice = _invoice(
+            gen,
+            null,
+            paymentMethod: method,
+            payable: payable,
+          );
+          doc.addPage(
+            await invoice.getPage1(logo: pw.MemoryImage(await _testPng(32))),
+          );
+          final bytes = await doc.save();
+          final text = _pdfText(bytes);
+          expect(doc.document.pdfPageList.pages, hasLength(1));
+          const disclosure = 'C&W Services (S) Pte. Ltd. is billing on behalf of';
+          final match = disclosure.allMatches(text).single;
+          expect(text, contains('Example Tenant'));
+          expect(match.start, greaterThan(text.indexOf('Example Tenant')));
+          expect(match.start, lessThan(text.indexOf('Billing Period:')));
+          expect('Example Asset Manager'.allMatches(text), hasLength(2));
+          final giroTitle = text.indexOf('Note for GIRO tenants:');
+          if (showGiroNote) {
+            expect(text, contains('Total Amt.'));
+            expect(giroTitle, greaterThan(text.indexOf('Total Amt.')));
+            expect(text, contains('processed on the next business day.'));
+          } else {
+            expect(giroTitle, -1);
+          }
+          final output = Platform.environment['CWP2_PDF_PREVIEW_DIR'];
+          if (output != null && showGiroNote && payable > 0) {
+            await File('$output/gen$gen-giro-layout.pdf').writeAsBytes(bytes);
+          }
+        }
+      },
+    );
     test(
       'Gen$gen compiled invoices retain each invoice’s AMGR logo when saved',
       () async {
@@ -414,39 +516,86 @@ void main() {
         }
       },
     );
-    test('Gen$gen prints frozen meter rows without a live meter lookup', () async {
-      final slot = <String, dynamic>{
-        'from_timestamp': '2026-09-01T00:00:00',
-        'to_timestamp': '2026-10-01T00:00:00',
-        'billed_meter_details': {
-          'version': 1,
-          'sections': [
-            {
-              'meter_type': 'E',
-              'label': 'Electricity',
-              'unit': 'kWh',
-              'rows': [
-                ['Frozen Tower', 'SN-ARCHIVED', '#01-01', '12', '13', '2.0', '2.000', '0.67'],
-              ],
-            },
-            {
-              'meter_type': 'W',
-              'unit': 'CuM',
-              'manual_usage': '1234',
-              'display_usage': '1,234',
-            },
-          ],
-        },
-      };
-      final doc = pw.Document();
-      doc.addPage(await _invoice(gen, null, singularUsage: [slot]).getPage2());
-      final bytes = await doc.save();
-      expect(doc.document.pdfPageList.pages, hasLength(1));
-      final output = Platform.environment['CWP2_PDF_PREVIEW_DIR'];
-      if (output != null) {
-        await File('$output/gen$gen-frozen-meter.pdf').writeAsBytes(bytes);
-      }
-    });
+    test(
+      'Gen$gen prints frozen meter rows without a live meter lookup',
+      () async {
+        final slot = <String, dynamic>{
+          'from_timestamp': '2026-09-01T00:00:00',
+          'to_timestamp': '2026-10-01T00:00:00',
+          'billed_meter_details': {
+            'version': 1,
+            'sections': [
+              {
+                'meter_type': 'E',
+                'label': 'Electricity',
+                'unit': 'kWh',
+                'rows': [
+                  [
+                    'Frozen Tower',
+                    'SN-ARCHIVED',
+                    '#01-01',
+                    '12',
+                    '13',
+                    '2.0',
+                    '2.000',
+                    '0.67',
+                  ],
+                  [
+                    'Frozen Tower',
+                    'SN-ARCHIVED-2',
+                    '#02-01',
+                    '13',
+                    '14',
+                    '2.0',
+                    '2.000',
+                    '0.67',
+                  ],
+                ],
+              },
+              {
+                'meter_type': 'W',
+                'unit': 'CuM',
+                'manual_usage': '1234',
+                'display_usage': '1,234',
+              },
+            ],
+          },
+        };
+        final prepare = gen == 2 ? prepCalcedBillInfoRl : prepCalcedBillInfoRl2;
+        final addresses = prepare({
+          'from_timestamp': '2026-09-01T00:00:00',
+          'to_timestamp': '2026-10-01T00:00:00',
+          'mini_soa_info': <String, dynamic>{},
+          'interest_info': <String, dynamic>{},
+          'tenant_building_address_line_1': '42 Example Road',
+          'tenant_building_address_line_2': 'Frozen Tower',
+          'tenant_building_address_line_3': 'Example City 123456',
+          'tenant_location_label': '#01-01',
+          'singular_billing_rec_list': [slot],
+        })['premisesAddresses'] as List<String>;
+        final doc = pw.Document(compress: false, verbose: true);
+        doc.addPage(
+          await _invoice(
+            gen,
+            null,
+            singularUsage: [slot],
+            premisesAddresses: addresses,
+          ).getPage2(),
+        );
+        final bytes = await doc.save();
+        final text = _pdfText(bytes);
+        expect(
+          text,
+          contains('42 Example Road, Frozen Tower #01-01 & #02-01, Example City 123456'),
+        );
+        expect(text.split(' '), containsAll(['SN-ARCHIVED', 'SN-ARCHIVED-2']));
+        expect(doc.document.pdfPageList.pages, hasLength(1));
+        final output = Platform.environment['CWP2_PDF_PREVIEW_DIR'];
+        if (output != null) {
+          await File('$output/gen$gen-frozen-meter.pdf').writeAsBytes(bytes);
+        }
+      },
+    );
     test('Gen$gen charts paginate and leave billing data unchanged', () async {
       final trending = <Map<String, dynamic>>[
         for (var month = 9; month >= 2; month--)
@@ -496,6 +645,8 @@ dynamic _invoice(
   List<Map<String, dynamic>> singularUsage = const [],
   String? invoiceLogo,
   String principalAddress = '',
+  List<String> premisesAddresses = const [],
+  String paymentMethod = '',
   List<Map<String, dynamic>>? electricityTrending,
   BillCreditAdjustments? creditAdjustments,
   double? cycleTotal,
@@ -507,14 +658,15 @@ dynamic _invoice(
   return Function.apply(constructor, [], <Symbol, dynamic>{
     #customerName: '',
     #principalAddress: principalAddress,
+    #premisesAddresses: premisesAddresses,
     #tenantAccountNumber: '',
-    #customerCompanyTradingName: '',
+    #customerCompanyTradingName: 'Example Tenant',
     #tenantBillingAddressLine1: '',
     #tenantBillingAddressLine2: '',
     #tenantBillingAddressLine3: '',
     #customerType: '',
     #strDepositAmount: '',
-    #paymentMethod: '',
+    #paymentMethod: paymentMethod,
     #gst: null,
     #billingRecName: '',
     #billLabel: '',
@@ -572,7 +724,7 @@ dynamic _invoice(
     #landlordLogoPngBase64: invoiceLogo,
     #tenantSingularUsageInfoList: List<Map<String, dynamic>>.of(singularUsage),
     #miniSoaInfo: null,
-    #billedAmgrCompanyTradingName: null,
+    #billedAmgrCompanyTradingName: 'Example Asset Manager',
     #billedAmgrCompanyRegNumber: null,
     #billedAmgrGstRegNumber: null,
     #amgrAddressLine1: null,
@@ -589,6 +741,11 @@ dynamic _invoice(
     #strCollectionEndDate: '2026-09-30T00:00:00',
   });
 }
+
+String _pdfText(Uint8List bytes) => RegExp(r'drawString\("([^"\r\n]*)"\)')
+    .allMatches(latin1.decode(bytes))
+    .map((match) => match[1]!.trim())
+    .join(' ');
 
 Future<Uint8List> _testPng(int width) async {
   final recorder = ui.PictureRecorder();

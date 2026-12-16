@@ -14,7 +14,7 @@ import 'bill_credit_adjustments.dart';
 import '../../../util/string_util.dart';
 import '../../../util/util.dart';
 import 'cw_bill/billing_period_cw.dart';
-import 'cw_bill/invoice_label_cw.dart';
+import 'cw_bill/invoice_layout_cw.dart';
 import 'cw_bill/landlord_logo_cw.dart';
 import 'cw_bill/meter_reading_table.dart';
 import 'cw_bill/payment_cw.dart';
@@ -48,6 +48,7 @@ class PagPdfBillCwP2Gen3 {
     required this.customerName,
     required this.tenantAccountNumber,
     this.principalAddress = '',
+    this.premisesAddresses = const [],
     required this.customerCompanyTradingName,
     required this.tenantBillingAddressLine1,
     required this.tenantBillingAddressLine2,
@@ -135,6 +136,7 @@ class PagPdfBillCwP2Gen3 {
   final String customerName;
   final String tenantAccountNumber;
   final String principalAddress;
+  final List<String> premisesAddresses;
   final String tenantLcs;
   final String tenantBillingAddressLine1;
   final String tenantBillingAddressLine2;
@@ -358,11 +360,18 @@ class PagPdfBillCwP2Gen3 {
           children: [
             pw.SizedBox(width: 235, child: _getPayerInfo()),
             pw.Expanded(child: pw.Container()),
-            if (cwShowsGiroNote(paymentMethod) && (amountToPay ?? 0) > 0)
-              pw.Padding(
-                padding: const pw.EdgeInsets.only(right: 6),
-                child: pw.SizedBox(width: 210, child: _getGiroNote()),
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(right: 6),
+              child: pw.SizedBox(
+                width: 210,
+                child: cwBillerDisclosure(
+                  tradingName: billedAmgrCompanyTradingName,
+                  showBillingGen2Hint: showBillingGen2Hint,
+                  smallStyle: styleSmall,
+                  normalStyle: styleNormal,
+                ),
               ),
+            ),
           ],
         ),
         // if (context.pageNumber > 1) pw.SizedBox(height: 20)
@@ -372,7 +381,9 @@ class PagPdfBillCwP2Gen3 {
 
   pw.Widget _buildHeaderP2(pw.Context context) => cwMeterDetailsHeader(
     invoiceNumber: invoiceNumber,
-    principalAddress: principalAddress,
+    premisesAddresses: premisesAddresses.isNotEmpty
+        ? premisesAddresses
+        : [if (principalAddress.isNotEmpty) principalAddress],
     style: styleNormal,
   );
 
@@ -474,50 +485,13 @@ class PagPdfBillCwP2Gen3 {
             ),
           ),
           pw.SizedBox(width: 5),
-          pw.Table(
-            columnWidths: {
-              0: const pw.FixedColumnWidth(55),
-              1: const pw.FixedColumnWidth(130),
-            },
-            border: pw.TableBorder.all(color: PdfColors.grey600, width: 0.5),
-            children: [
-              pw.TableRow(
-                children: [
-                  pw.Text(
-                    ' Account No',
-                    style: styleSmall.copyWith(fontWeight: pw.FontWeight.bold),
-                  ),
-                  pw.Text(
-                    ' $tenantAccountNumber',
-                    style: styleNormal.copyWith(fontWeight: pw.FontWeight.bold),
-                  ),
-                ],
-              ),
-              pw.TableRow(
-                children: [
-                  pw.Text(
-                    ' Invoice No',
-                    style: styleSmall.copyWith(fontWeight: pw.FontWeight.bold),
-                  ),
-                  pw.Text(
-                    ' $invoiceNumber',
-                    style: styleNormal.copyWith(fontWeight: pw.FontWeight.bold),
-                  ),
-                ],
-              ),
-              pw.TableRow(
-                children: [
-                  pw.Text(
-                    ' Total Amt.',
-                    style: styleSmall.copyWith(fontWeight: pw.FontWeight.bold),
-                  ),
-                  pw.Text(
-                    ' ${_formatCurrency(amountToPay)}',
-                    style: styleNormal.copyWith(fontWeight: pw.FontWeight.bold),
-                  ),
-                ],
-              ),
-            ],
+          cwFooterTotals(
+            accountNumber: tenantAccountNumber,
+            invoiceNumber: invoiceNumber,
+            total: _formatCurrency(amountToPay),
+            showGiroNote: cwShowsGiroNote(paymentMethod) && (amountToPay ?? 0) > 0,
+            smallStyle: styleSmall,
+            normalStyle: styleNormal,
           ),
         ],
       ),
@@ -678,19 +652,6 @@ class PagPdfBillCwP2Gen3 {
     );
   }
 
-  pw.Widget _getGiroNote() {
-    return pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
-      children: [
-        pw.Text(
-          cwGiroNoteTitle,
-          style: styleSmall.copyWith(fontWeight: pw.FontWeight.bold),
-        ),
-        pw.Text(cwGiroNoteText, style: styleSmall),
-      ],
-    );
-  }
-
   String _getDateStr(String dateTimeStr) {
     DateTime dateTime = DateTime.parse(dateTimeStr);
     String formattedDate = DateFormat('dd MMM yyyy').format(dateTime);
@@ -764,10 +725,6 @@ class PagPdfBillCwP2Gen3 {
       child: pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
-          pw.Text(
-            showBillingGen2Hint ? '$cwBillingOnBehalfOf:' : cwBillingOnBehalfOf,
-            style: styleSmall,
-          ),
           pw.Text(
             billedAmgrCompanyTradingName ?? '',
             maxLines: 2,

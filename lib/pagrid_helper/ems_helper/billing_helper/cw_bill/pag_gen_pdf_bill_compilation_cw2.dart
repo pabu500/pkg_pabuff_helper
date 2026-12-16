@@ -37,6 +37,7 @@ Future<Uint8List> generatePagInvoiceCompilation2(
           calcedBillInfoRl['customerCompanyTradingName'] ?? '',
       tenantAccountNumber: calcedBillInfoRl['tenantAccountNumber'] ?? '',
       principalAddress: calcedBillInfoRl['principalAddress'] ?? '',
+      premisesAddresses: calcedBillInfoRl['premisesAddresses'] ?? const [],
       tenantLcs: calcedBillInfoRl['tenantLcs'] ?? '',
       strDepositAmount: calcedBillInfoRl['strDepositAmount'] ?? '',
       paymentMethod: calcedBillInfoRl['paymentMethod'] ?? '',
