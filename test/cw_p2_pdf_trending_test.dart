@@ -568,9 +568,28 @@ void main() {
           'mini_soa_info': <String, dynamic>{},
           'interest_info': <String, dynamic>{},
           'tenant_building_address_line_1': '42 Example Road',
-          'tenant_building_address_line_2': 'Frozen Tower',
+          'tenant_building_address_line_2': 'Main Block',
           'tenant_building_address_line_3': 'Example City 123456',
-          'tenant_location_label': '#01-01',
+          'tenant_location_label': '#99-99',
+          'meter_premises': [
+            for (final unit in ['#01-01', ' #02-01 ', '#01-01', ''])
+              {
+                'building_id': '51',
+                'building_label': 'Frozen Tower',
+                'address_line_1': '42 Example Road',
+                'address_line_2': 'Main Block',
+                'address_line_3': 'Example City 123456',
+                'unit': unit,
+              },
+            {
+              'building_id': '52',
+              'building_label': 'Frozen Tower',
+              'address_line_1': '44 Example Road',
+              'address_line_2': ' ',
+              'address_line_3': 'Example City 654321',
+              'unit': '#01-01',
+            },
+          ],
           'singular_billing_rec_list': [slot],
         })['premisesAddresses'] as List<String>;
         final doc = pw.Document(compress: false, verbose: true);
@@ -584,10 +603,14 @@ void main() {
         );
         final bytes = await doc.save();
         final text = _pdfText(bytes);
-        expect(
-          text,
-          contains('42 Example Road, Frozen Tower #01-01 & #02-01, Example City 123456'),
-        );
+        expect(addresses, [
+          '42 Example Road, Main Block #01-01 & #02-01, Example City 123456',
+          '44 Example Road, #01-01, Example City 654321',
+        ]);
+        for (final address in addresses) {
+          expect(text, contains(address));
+        }
+        expect(text, isNot(contains('#99-99')));
         expect(text.split(' '), containsAll(['SN-ARCHIVED', 'SN-ARCHIVED-2']));
         expect(doc.document.pdfPageList.pages, hasLength(1));
         final output = Platform.environment['CWP2_PDF_PREVIEW_DIR'];

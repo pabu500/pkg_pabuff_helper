@@ -18,6 +18,9 @@ List<String> cwMeterPremisesAddresses(
   Map<String, dynamic> billInfo,
   Iterable<Map<String, dynamic>> singularUsage,
 ) {
+  final meterPremises = _addressesFromBilledMeters(billInfo['meter_premises']);
+  if (meterPremises.isNotEmpty) return meterPremises;
+
   final unitsByBuilding = <String, Set<String>>{};
   final unassignedUnits = <String>{};
   final principalUnit = _text(billInfo['tenant_location_label']);
@@ -102,6 +105,52 @@ List<String> cwMeterPremisesAddresses(
       _addressLine('', entry.key, entry.value.join(' & '), ''),
     if (unassignedUnits.isNotEmpty) unassignedUnits.join(' & '),
   ];
+}
+
+List<String> _addressesFromBilledMeters(Object? premises) {
+  if (premises is! List) return [];
+  final buildings =
+      <
+        String,
+        ({String line1, String line2, String line3, Set<String> units})
+      >{};
+  final unresolved = <String>{};
+  for (final row in premises.whereType<Map>()) {
+    final buildingId = _text(row['building_id']);
+    final buildingLabel = _text(row['building_label']);
+    final unit = _text(row['unit']);
+    if (buildingId.isEmpty) {
+      final address = _addressLine('', buildingLabel, unit, '');
+      if (address.isNotEmpty) unresolved.add(address);
+      continue;
+    }
+    final building = buildings.putIfAbsent(buildingId, () {
+      final line1 = _text(row['address_line_1']);
+      final line2 = _text(row['address_line_2']);
+      final line3 = _text(row['address_line_3']);
+      return (
+        line1: line1,
+        line2: line1.isEmpty && line2.isEmpty && line3.isEmpty
+            ? buildingLabel
+            : line2,
+        line3: line3,
+        units: <String>{},
+      );
+    });
+    if (unit.isNotEmpty) building.units.add(unit);
+  }
+  // Keep the legacy rendering when no building ID could be resolved at all.
+  if (buildings.isEmpty) return [];
+  return [
+    for (final building in buildings.values)
+      _addressLine(
+        building.line1,
+        building.line2,
+        building.units.join(' & '),
+        building.line3,
+      ),
+    ...unresolved,
+  ].where((address) => address.isNotEmpty).toList();
 }
 
 String _text(Object? value) => value?.toString().trim() ?? '';
