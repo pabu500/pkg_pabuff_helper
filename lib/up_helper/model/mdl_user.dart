@@ -162,6 +162,8 @@ final Map<DestPortal, dynamic> destPortalInfo = {
 };
 
 class Evs2User {
+  // Runtime only. Never include the credential in profile serialization.
+  String? loginToken;
   int? id = 0;
   String? username = '';
   String? email = '';
@@ -245,6 +247,7 @@ class Evs2User {
   });
 
   void logout() {
+    loginToken = null;
     id = 0;
     username = '';
     email = '';

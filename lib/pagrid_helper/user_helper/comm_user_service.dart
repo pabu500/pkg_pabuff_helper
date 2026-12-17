@@ -1,3 +1,4 @@
+import 'package:buff_helper/up_helper/session/login_session.dart';
 import 'dart:io';
 
 import 'package:buff_helper/pagrid_helper/comm_helper/be_api_base.dart';
@@ -321,7 +322,8 @@ Future<Evs2User> doLogin(DestPortal destPortal, PaGridAppConfig appConfig,
       print('usersvc comm: getting user from token');
     }
 
-    Evs2User user = Evs2User.fromJson2(jsonDecode(response.body));
+    Evs2User user = Evs2User.fromJson2(jsonDecode(response.body))
+      ..loginToken = token;
     if (kDebugMode) {
       // print(user);
     }
@@ -521,15 +523,8 @@ Future<dynamic> doUpdateUsers(PaGridAppConfig appConfig,
 
 Future<dynamic> applySvcToken(
     PaGridAppConfig appConfig, SvcClaim svcClaim) async {
-  const _storage = FlutterSecureStorage();
-  String? userToken = await _storage.read(key: 'evs2_user_token');
-
-  if (userToken == null) {
-    throw Exception("Please sign in again.");
-  }
-
-  //for testing
-  // await Future.delayed(const Duration(milliseconds: 500));
+  final session = LoginSession.current;
+  final userToken = await LoginSession.credential(session);
 
   final response = await http.post(
     Uri.parse(UrlController(appConfig)
@@ -548,6 +543,10 @@ Future<dynamic> applySvcToken(
       'operation': svcClaim.operation ?? ''
     }),
   );
+  if (response.statusCode == 401) {
+    await session?.expire();
+    throw const SessionExpiredException();
+  }
 
   if (svcClaim.endpoint == UrlBase.eptUsersvcRegister ||
       svcClaim.endpoint == UrlBase.eptUsersvcBatchReg) {
@@ -565,12 +564,6 @@ Future<dynamic> applySvcToken(
 
 Future<dynamic> svcGate(
     PaGridAppConfig appConfig, SvcClaim svcClaim /*, User user*/) async {
-  const storage = FlutterSecureStorage();
-  String? userToken = await storage.read(key: 'evs2_user_token');
-  if (userToken == null) {
-    throw Exception("Please sign in again.");
-  }
-
   String svcToken = '';
   try {
     svcToken = await applySvcToken(appConfig, svcClaim);
