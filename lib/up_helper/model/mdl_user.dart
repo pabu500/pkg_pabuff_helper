@@ -177,6 +177,16 @@ class Evs2User {
   int? maxRank = 0;
   List<String>? roles;
   List<String>? permissions;
+  List<String> registrationActions;
+
+  List<String> get singleRegistrations => registrationActions
+      .where((action) => action.startsWith('create:'))
+      .map((action) => action.substring('create:'.length))
+      .toList();
+
+  bool canBatchRegister(String site) => registrationActions.any((action) =>
+      action.startsWith('batch_create:evs2cp:') &&
+      action.endsWith(':${site.toLowerCase()}'));
   List<Permission2>? permission2s;
   String? address;
   String? fcmRegToken;
@@ -212,6 +222,7 @@ class Evs2User {
     this.maxRank = 0,
     this.roles,
     this.permissions,
+    this.registrationActions = const [],
     this.permission2s,
     this.address,
     this.fcmRegToken,
@@ -248,6 +259,7 @@ class Evs2User {
     maxRank = 0;
     roles = [];
     permissions = [];
+    registrationActions = const [];
     permission2s = [];
     address = '';
     fcmRegToken = '';
@@ -361,6 +373,7 @@ class Evs2User {
         maxRank: userJson['max_rank'],
         roles: roles,
         permissions: permissions,
+        registrationActions: List<String>.from(userJson['registration_actions'] ?? const []),
         address: userJson['address'] ?? '',
         fcmRegToken: userJson['fcm_reg_token'] ?? '',
         scopeStr: userJson['scope_str'] ?? '',

@@ -61,53 +61,50 @@ Future<List<dynamic>> getPgk(PaGridAppConfig appConfig) async {
   }
 }
 
-Future<Evs2User> doCreateUser(
-    PaGridAppConfig appConfig, Map<Enum, String> formData) async {
-  // String? token = await getToken();
-  // print('token: $token');
-  String scopeStr = 'none';
+bool _registering = false;
 
-  if (formData[UserKey.projectScope] != null) {
-    scopeStr = formData[UserKey.projectScope]!;
-  }
-  if (formData[UserKey.siteScope] != null) {
-    scopeStr += ';${formData[UserKey.siteScope]!}';
-  }
+void _checkRegistrationStatus(int status) {
+  if (status == 401) throw Exception('Please sign in again.');
+  if (status == 403) throw Exception('You do not have permission to register this account.');
+  if (status == 409) throw Exception('Account already exists.');
+}
 
+Future<dynamic> _submitRegistration(PaGridAppConfig config, SvcClaim claim,
+    Map<String, dynamic> request, int success) async {
+  if (_registering) throw Exception('Registration already in progress.');
+  _registering = true;
   try {
+    final token = await svcGate(config, claim);
     final response = await http.post(
-      Uri.parse(UrlController(appConfig)
-          .getUrl(SvcType.usersvc, UrlBase.eptUsersvcRegister)),
-      headers: <String, String>{
+      Uri.parse(UrlController(config).getUrl(SvcType.usersvc, claim.endpoint!)),
+      headers: {
         'Content-Type': 'application/json; charset=UTF-8',
+        'Authorization': 'Bearer $token',
       },
-      body: jsonEncode(<String, String>{
-        UserKey.fullname.name: formData[UserKey.fullname]!,
-        UserKey.username.name: formData[UserKey.username]!,
-        UserKey.password.name: formData[UserKey.password] ?? '',
-        UserKey.email.name: formData[UserKey.email]!,
-        UserKey.phone.name: formData[UserKey.phone]!,
-        'dest_portal': formData[UserKey.destPortal] ?? DestPortal.evs2cp.name,
-        'scope_str': scopeStr,
-        UserKey.enabled.name: formData[UserKey.enabled] ?? 'false',
-        UserKey.sendVerificationEmail.name:
-            formData[UserKey.sendVerificationEmail] ?? 'false',
-        UserKey.authProvider.name: formData[UserKey.authProvider] ?? '',
-        UserKey.resetPasswordOnFirstLogin.name:
-            formData[UserKey.resetPasswordOnFirstLogin] ?? 'true',
-      }),
+      body: jsonEncode(SvcQuery(claim, request).toJson()),
     );
-
-    if (response.statusCode == 201) {
-      // If the server did return a 201 CREATED response, parse the JSON.
-      return Evs2User.fromJson(jsonDecode(response.body));
-    } else {
-      Map<String, dynamic> responseBody = jsonDecode(response.body);
-      throw Exception(responseBody['err']);
-    }
-  } catch (err) {
-    throw Exception(err);
+    _checkRegistrationStatus(response.statusCode);
+    if (response.statusCode != success) throw Exception('Registration failed.');
+    return jsonDecode(response.body);
+  } finally {
+    _registering = false;
   }
+}
+
+Future<Evs2User> doCreateUser(
+    PaGridAppConfig appConfig, Map<Enum, String> formData) {
+  return doCreateUser2(appConfig, {
+    'fullname': formData[UserKey.fullname] ?? '',
+    'username': formData[UserKey.username]!,
+    'password': formData[UserKey.password]!,
+    'confirmed_password': formData[UserKey.confirmPassword] ?? '',
+    'email': formData[UserKey.email]!,
+    'phone': formData[UserKey.phone] ?? '',
+    'dest_portal': formData[UserKey.destPortal] ?? DestPortal.evs2cp.name,
+    'scope_str': '${formData[UserKey.projectScope]!};${formData[UserKey.siteScope]!}',
+    'enabled': formData[UserKey.enabled] ?? 'false',
+    'auth_provider': formData[UserKey.authProvider] ?? 'local',
+  }, SvcClaim());
 }
 
 Future<Evs2User> doCreateUser2(
@@ -115,83 +112,47 @@ Future<Evs2User> doCreateUser2(
   Map<String, String> queryMap,
   SvcClaim svcClaim,
 ) async {
-  try {
-    final response = await http.post(
-      Uri.parse(UrlController(appConfig)
-          .getUrl(SvcType.usersvc, UrlBase.eptUsersvcRegister)),
-      headers: <String, String>{
-        'Content-Type': 'application/json; charset=UTF-8',
-        'Authorization': 'Bearer ',
-      },
-      body: jsonEncode(SvcQuery(svcClaim, queryMap).toJson()),
-    );
-
-    if (response.statusCode == 201) {
-      // If the server did return a 201 CREATED response, parse the JSON.
-      return Evs2User.fromJson(jsonDecode(response.body));
-    } else {
-      Map<String, dynamic> responseBody = jsonDecode(response.body);
-      throw Exception(responseBody['err']);
-    }
-  } catch (err) {
-    throw Exception(err);
+  final fields = Map<String, String>.of(queryMap);
+  final scope = fields['scope_str']?.split(';');
+  if (scope == null || scope.length != 2 || scope.any((s) => s.isEmpty)) {
+    throw Exception('Select a project and site.');
   }
+  final enabled = fields['enabled'] == 'true';
+  final claim = SvcClaim(
+    svcName: SvcType.usersvc.name,
+    endpoint: UrlBase.eptUsersvcRegister,
+    scope: scope.last,
+    target: 'registration_${fields['dest_portal']}',
+    operation: enabled ? 'create_enabled' : 'create',
+  );
+  final result = await _submitRegistration(appConfig, claim, fields, 201);
+  return Evs2User(id: result['userId'], username: fields['username'],
+      email: fields['email'], enabled: enabled, scopeStr: fields['scope_str'],
+      destPortal: fields['dest_portal']);
 }
+
+Future<void> checkBatchRegistration(PaGridAppConfig config, String site) async {
+  await svcGate(config, _batchClaim(site.toLowerCase()));
+}
+
+SvcClaim _batchClaim(String site) => SvcClaim(
+    svcName: SvcType.usersvc.name,
+    endpoint: UrlBase.eptUsersvcBatchReg,
+    scope: site,
+    target: 'registration_evs2cp',
+    operation: 'batch_create',
+  );
 
 Future<dynamic> doBatchCreateUsers(
     PaGridAppConfig appConfig,
     List<Map<String, dynamic>> userList,
     String userScope,
     SvcClaim svcClaim) async {
-  svcClaim.svcName = SvcType.usersvc.name;
-  svcClaim.endpoint = UrlBase.eptUsersvcBatchReg;
-
-  String svcToken = '';
-  // try {
-  //   svcToken = await svcGate(svcClaim /*, queryByUser*/);
-  // } catch (err) {
-  //   throw Exception(err);
-  // }
-
-  final response = await http.post(
-    Uri.parse(UrlController(appConfig)
-        .getUrl(SvcType.usersvc, UrlBase.eptUsersvcBatchReg)),
-    headers: <String, String>{
-      'Content-Type': 'application/json; charset=UTF-8',
-      'Authorization': 'Bearer $svcToken',
-    },
-    body: jsonEncode(SvcQuery(svcClaim, <String, dynamic>{
-      'user_list': userList,
-      'scope': userScope.toLowerCase(),
-    }).toJson()),
-  );
-
-  if (response.statusCode == 200) {
-    final responseBody = jsonDecode(response.body);
-    final error = responseBody['error'];
-    if (error != null) {
-      throw Exception(error);
-    }
-    final resultList = responseBody['result'];
-    List<Map<String, dynamic>> list = [];
-    for (var item in resultList) {
-      // Map<String, dynamic> listItem = {
-      //   'meter_sn': item['meter_sn'],
-      //   'username': item['username'],
-      //   'password': item['password'],
-      //   'checked': item['checked'],
-      //   'status': item['status'],
-      // };
-      // if (item['error'] != null) {
-      //   listItem['error'] = item['error'];
-      // }
-      // list.add(listItem);
-      list.add(item);
-    }
-    return list;
-  } else {
-    throw Exception('Failed to create user.');
-  }
+  final site = userScope.toLowerCase();
+  final claim = _batchClaim(site);
+  final response = await _submitRegistration(
+      appConfig, claim, {'user_list': userList, 'scope': site}, 200);
+  return List<Map<String, dynamic>>.from(response['result']);
 }
 
 Future<Evs2User> doUpdateProfile(
@@ -564,7 +525,7 @@ Future<dynamic> applySvcToken(
   String? userToken = await _storage.read(key: 'evs2_user_token');
 
   if (userToken == null) {
-    throw Exception("User is not logged in");
+    throw Exception("Please sign in again.");
   }
 
   //for testing
@@ -588,6 +549,10 @@ Future<dynamic> applySvcToken(
     }),
   );
 
+  if (svcClaim.endpoint == UrlBase.eptUsersvcRegister ||
+      svcClaim.endpoint == UrlBase.eptUsersvcBatchReg) {
+    _checkRegistrationStatus(response.statusCode);
+  }
   if (response.statusCode == 200) {
     // If the server did return a 200 OK response, parse the JSON.
     final responseBody = jsonDecode(response.body);
@@ -603,7 +568,7 @@ Future<dynamic> svcGate(
   const storage = FlutterSecureStorage();
   String? userToken = await storage.read(key: 'evs2_user_token');
   if (userToken == null) {
-    throw Exception("User is not logged in");
+    throw Exception("Please sign in again.");
   }
 
   String svcToken = '';
