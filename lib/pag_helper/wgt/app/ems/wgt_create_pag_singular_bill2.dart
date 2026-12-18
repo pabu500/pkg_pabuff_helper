@@ -325,6 +325,17 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
         selectorVersion == _tariffSelectorVersion &&
         tariff['id'].toString() == tpId;
     _errorTextTp = '';
+    // System-cycle rates belong to a matching package and may span two slots.
+    if (tariff['tpt_cat'] == 'system_cycle') {
+      final error = await _checkBillingRate(typeStr, tpId);
+      if (!isCurrent()) return;
+      if (error != null) {
+        _errorTextTp = error;
+      } else {
+        tariff['cycle_covered'] = true;
+      }
+      return;
+    }
     Map<String, dynamic> queryMap = {
       'scope': widget.loggedInUser!.selectedScope.toScopeMap(),
       'tariff_package_id': tpId,
@@ -379,6 +390,70 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
     }
   }
 
+  bool _checkingCoverage = false;
+  String? _coverageError;
+
+  Future<String?> _checkBillingRate(String type, String id) async {
+    final user = widget.loggedInUser!;
+    try {
+      final result = await getTariffPackageTariffRateInfo(
+        widget.appConfig,
+        user,
+        {
+          'scope': user.selectedScope.toScopeMap(),
+          'tenant_id': widget.tenantInfo['id'].toString(),
+          'check_billing_coverage': true,
+          'meter_type': type,
+          'tariff_package_id': id,
+          'from_timestamp': _selectedFromDateTime.toString(),
+          'to_timestamp': _selectedToDateTime.toString(),
+        },
+        MdlPagSvcClaim(
+          username: user.username,
+          userId: user.id,
+          target: '',
+          scope: '',
+          operation: '',
+        ),
+      ).timeout(const Duration(seconds: 30));
+      if (result['covered'] == true) return null;
+      if (result['covered'] == false && result['message'] is String &&
+          (result['message'] as String).isNotEmpty) {
+        return result['message'] as String;
+      }
+    } catch (error) {
+      dev.log('Tariff check failed: $error');
+    }
+    return 'Could not verify tariff package $id ($type). Please retry.';
+  }
+
+  Future<void> _checkAssignedCoverage() async {
+    final version = _tariffSelectorVersion;
+    final checks = <Future<String?>>[];
+    for (final type in widget.loggedInUser!.selectedScope.projectProfile!
+        .getPortalMeterTypeTagList()) {
+      final suffix = type.toLowerCase();
+      final id = widget.tenantInfo['tp_id_$suffix'] ??
+          widget.tenantInfo['tariff_package_id_$suffix'];
+      if (id != null && id.toString().isNotEmpty) {
+        checks.add(_checkBillingRate(type.toUpperCase(), id.toString()));
+      }
+    }
+    final results = await Future.wait(checks);
+    if (!mounted || version != _tariffSelectorVersion) return;
+    final errors = results.whereType<String>().toList();
+    if (checks.isEmpty) {
+      errors.add('No assigned tariff package found. Check the tenant setup.');
+    }
+    setState(() {
+      _checkingCoverage = false;
+      _coverageError = errors.isEmpty ? null : errors.join('\n');
+      _tariffPackageOK = errors.isEmpty;
+      _checkUsageOK();
+    });
+    _checkSingularBillReady();
+  }
+
   void _resetTariffPackage() {
     _tariffSelectorVersion++;
     _queryTariffPackageComplete = false;
@@ -387,7 +462,10 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
       tariff.clear();
     }
     _errorTextTp = '';
-    _tariffPackageOK = _durationOK && _useAssignedTps;
+    _coverageError = null;
+    _checkingCoverage = _durationOK && _useAssignedTps && _useAutoUsage;
+    _tariffPackageOK = _durationOK && _useAssignedTps && !_checkingCoverage;
+    if (_checkingCoverage) _checkAssignedCoverage();
   }
 
   bool get _legacyUsageIsValid {
@@ -482,6 +560,20 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
           getTpLsBox(),
           verticalSpaceTiny,
           getTpInfoBox(),
+          if (_checkingCoverage) const Text('Checking assigned tariff coverage…'),
+          if (_coverageError != null) ...[
+            Text(
+              _coverageError!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+            TextButton(
+              onPressed: () {
+                setState(_resetTariffPackage);
+                _checkSingularBillReady();
+              },
+              child: const Text('Retry tariff check'),
+            ),
+          ],
           verticalSpaceSmall,
           getUsageOptionBox(),
           verticalSpaceSmall,
@@ -682,6 +774,11 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
                       return;
                     }
                     if (itemList is! List) return;
+                    setState(() {
+                      _tariffPackageOK = false;
+                      _checkUsageOK();
+                    });
+                    _checkSingularBillReady();
                     if (itemList.length == 1) {
                       final String type = itemList.first['meter_type'];
                       final tariff = _tariffPackages[type];
@@ -697,7 +794,13 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
                     setState(() {
                       _totalTarriffPackageCount = itemList.length;
                       _queryTariffPackageComplete = true;
-                      _tariffPackageOK = true;
+                      _tariffPackageOK = itemList.length == 1 &&
+                          _tariffPackages.values.any((t) => t.isNotEmpty) &&
+                          _tariffPackages.values.every(
+                            (t) => t.isEmpty ||
+                                t['rate_info'] != null ||
+                                t['cycle_covered'] == true,
+                          );
                       _checkUsageOK();
                     });
                     _checkSingularBillReady();
@@ -944,6 +1047,9 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
         ),
       );
     }
+    if (tariffPackage['cycle_covered'] == true) {
+      return const Text('Cycle rates verified');
+    }
     if (tariffPackage['rate_info'] == null) {
       return Text(
         'No rate info found',
@@ -982,8 +1088,6 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
                   _useAssignedTps = value!;
                   _resetTariffPackage();
                   if (_usesMeterIntervals) _invalidateManualMeters();
-                  if (_useAutoUsage || !_usesMeterIntervals)
-                    _tariffPackageOK = true;
                   _checkUsageOK();
                   _checkSingularBillReady();
                 });
@@ -996,16 +1100,8 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
               onChanged: (value) {
                 setState(() {
                   _useAutoUsage = value!;
-                  _tariffSelectorVersion++;
+                  _resetTariffPackage();
                   _invalidateManualMeters();
-                  if (_usesMeterIntervals) {
-                    _tariffPackageOK = _useAssignedTps ||
-                        (_useAutoUsage
-                            ? _tariffPackageOK
-                            : _tariffPackages.values.any(
-                                (entry) => entry.isNotEmpty,
-                              ));
-                  }
                   _checkUsageOK();
                   _checkSingularBillReady();
                 });

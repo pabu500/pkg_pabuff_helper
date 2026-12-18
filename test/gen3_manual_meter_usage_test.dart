@@ -271,6 +271,79 @@ void main() {
     }
   });
 
+  testWidgets('assigned rates gate readiness and ignore stale checks', (tester) async {
+    final pending = <Completer<http.Response>>[];
+    final requests = <Map<String, dynamic>>[];
+    Map<String, dynamic>? draft;
+    const key = 'tariff_package_tariff_rate_info';
+    const message = 'Tariff package 74 (E) does not cover 2026-12-01 through 2026-12-15.';
+    await http.runWithClient(() async {
+      await _pump(tester, WgtCreatePagSingularBill2(
+        appConfig: _config,
+        appContext: _context,
+        loggedInUser: _user,
+        tenantInfo: const {..._tenant, 'tp_id_e': '74'},
+        fromDateTime: null,
+        toDateTime: null,
+        singularBillKey: UniqueKey(),
+        onChanged: (_, value) => draft = value,
+      ));
+      final picker = tester.widget<WgtPagDateRangePickerMonthly>(
+        find.byType(WgtPagDateRangePickerMonthly),
+      );
+      void select(int day) => picker.onRangeSet(DateTime(2026, 12), DateTime(2026, 12, day));
+      select(14);
+      await tester.pump();
+      select(15);
+      await tester.pump();
+      expect(draft!['is_ready'], false);
+      expect(requests.last['check_billing_coverage'], true);
+      expect(requests.last['tariff_package_id'], '74');
+      expect(requests.last['to_timestamp'], DateTime(2026, 12, 16).toString());
+      pending[1].complete(_result(key, {'covered': false, 'message': message}));
+      await tester.pumpAndSettle();
+      pending[0].complete(_result(key, {'covered': true}));
+      await tester.pumpAndSettle();
+      expect(find.text(message), findsOneWidget);
+      expect(draft!['is_ready'], false);
+      select(14);
+      await tester.pump();
+      pending[2].complete(http.Response('unavailable', 503));
+      await tester.pumpAndSettle();
+      expect(draft!['is_ready'], false);
+      await tester.tap(find.text('Retry tariff check'));
+      await tester.pump();
+      pending[3].complete(_result(key, {'covered': true}));
+      await tester.pumpAndSettle();
+      expect(draft!['is_ready'], true);
+      expect(find.text(message), findsNothing);
+
+      await tester.tap(find.byType(Checkbox).first);
+      await tester.pump();
+      expect(draft!['is_ready'], false);
+      final selector = tester.widgetList<WgtListSearchItemFlexi>(
+        find.byType(WgtListSearchItemFlexi),
+      ).first;
+      selector.onResult!({
+        'item_list': [
+          {'id': '75', 'meter_type': 'E', 'name': 'Cycle', 'tpt_cat': 'system_cycle'},
+        ],
+      });
+      await tester.pump();
+      expect(draft!['is_ready'], false);
+      expect(requests.last['tariff_package_id'], '75');
+      pending.last.complete(_result(key, {'covered': true}));
+      await tester.pumpAndSettle();
+      expect(find.text('Cycle rates verified'), findsOneWidget);
+      expect(draft!['is_ready'], true);
+    }, () => MockClient((request) async {
+      requests.add(jsonDecode(request.body)['request']);
+      final response = Completer<http.Response>();
+      pending.add(response);
+      return response.future;
+    }));
+  });
+
   testWidgets('an empty billing range opens with ordered calendar dates', (tester) async {
     await _pump(
       tester,
@@ -458,7 +531,7 @@ void main() {
         appConfig: _config, pagAppContext: _context, loggedInUser: _user,
       ));
       tester.widget<WgtListSearchItemFlexi>(find.byType(WgtListSearchItemFlexi))
-          .onResult!({'item_list': [_tenant]});
+          .onResult!({'item_list': [{..._tenant, 'tp_id_e': '74'}]});
       await tester.pump();
       await tester.tap(find.text('Add Singular Bill'));
       await tester.pump();
@@ -521,6 +594,8 @@ void main() {
       ]);
     }, () => MockClient((request) async {
       switch (request.url.pathSegments.last) {
+        case 'get_tariff_package_tariff_rate_info':
+          return _result('tariff_package_tariff_rate_info', {'covered': true});
         case 'get_payment_hold_access':
           return _result('payment_hold_access', {'is_authorized': false});
         case 'get_manual_meter_intervals':
