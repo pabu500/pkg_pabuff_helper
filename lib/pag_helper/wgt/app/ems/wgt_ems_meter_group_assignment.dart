@@ -27,7 +27,9 @@ import '../../../model/mdl_pag_app_context.dart';
 import '../../wgt_comm_button.dart';
 import '../../../../xt_ui/style/xt_colors.dart';
 import '../../../../xt_ui/wdgt/show_model_bottom_sheet.dart';
+import 'meter_button_styles.dart';
 import 'wgt_change_meters.dart';
+import 'wgt_meter_history.dart';
 
 class WgtEmsMeterGroupAssignment extends StatefulWidget {
   const WgtEmsMeterGroupAssignment({
@@ -148,6 +150,43 @@ class _WgtEmsMeterGroupAssignmentState
     _reload();
   }
 
+  List<MeterRow> get _history =>
+      List<MeterRow>.from(_changeInfo?['history'] ?? []);
+
+  Future<void> _openHistory([MeterRow? meter]) async {
+    final entries = _history;
+    if (meter != null) {
+      final side = meter['ended_at'] == null ? 'added' : 'removed';
+      final date = meter['ended_at'] ?? meter['started_at'];
+      entries.removeWhere(
+        (e) =>
+            e[side].toString() != meter['item_id'].toString() ||
+            e['effective'] != date,
+      );
+    }
+    if (entries.isEmpty) return;
+    final title =
+        "${_currentTenantInfo?['label']} / ${widget.itemName} / ${widget.meterType}";
+    final event = await showDialog<MeterRow>(
+      context: context,
+      builder: (_) => MeterHistory(entries: entries, title: title),
+    );
+    if (!mounted || event == null) return;
+    final result = await showDialog<MeterChangeResult>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => UndoMeterChange(
+        event: event,
+        title: title,
+        today: _changeInfo!['today'],
+        submit: _changeRequest,
+      ),
+    );
+    if (!mounted || result == null) return;
+    _changeResult = result;
+    _reload();
+  }
+
   void _reload() {
     setState(() {
       _itemSnFilterController.clear();
@@ -165,6 +204,11 @@ class _WgtEmsMeterGroupAssignmentState
   Widget _notice() {
     final theme = Theme.of(context);
     final result = _changeResult;
+    if (_changeInfo?['can_change'] == false) {
+      return const Text(
+        'Read only. Meter group update permission is required to change meters.',
+      );
+    }
     if (result == null) {
       return Text(
         'Meter group assignments are read-only (used by billing). Use Change meters… to replace, remove or add a meter from a date.',
@@ -194,15 +238,9 @@ class _WgtEmsMeterGroupAssignmentState
                 : xtLightGreen2,
           ),
           Text(result.summary!),
-          if (widget.manualBillingBuilder != null)
+          if (result.manual && widget.manualBillingBuilder != null)
             FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: theme.colorScheme.secondary,
-                foregroundColor: theme.colorScheme.onSecondary,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
+              style: MeterButtonStyles.primary,
               onPressed: () => xtShowModelBottomSheet(
                 context,
                 widget.manualBillingBuilder!(_currentTenantInfo!),
@@ -671,6 +709,16 @@ class _WgtEmsMeterGroupAssignmentState
             padding: const EdgeInsets.only(top: 5.0),
             child: getAssignmentOpList(),
           ),
+          if (_history.isNotEmpty)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                style: MeterButtonStyles.text(context),
+                onPressed: () => _openHistory(),
+                icon: const Icon(Icons.history),
+                label: Text('Change history (${_history.length})'),
+              ),
+            ),
         ],
       ),
     );
@@ -688,6 +736,7 @@ class _WgtEmsMeterGroupAssignmentState
             ),
           getErrorTextPrompt(context: context, errorText: _fetchErrorText),
           OutlinedButton(
+            style: MeterButtonStyles.outlined(context),
             onPressed: _reload,
             child: const Text('Refresh assignments'),
           ),
@@ -705,7 +754,8 @@ class _WgtEmsMeterGroupAssignmentState
     }
     return Container(
       height: _billed
-          ? (MediaQuery.sizeOf(context).height - 350).clamp(120.0, 650.0)
+          ? (MediaQuery.sizeOf(context).height - (_history.isEmpty ? 350 : 400))
+                .clamp(120.0, 650.0)
           : listHeight + 150,
       decoration: BoxDecoration(
         border: Border.all(color: Theme.of(context).hintColor.withAlpha(50)),
@@ -854,14 +904,12 @@ class _WgtEmsMeterGroupAssignmentState
         horizontalSpaceSmall,
         if (_billed)
           OutlinedButton.icon(
-            onPressed: _isFetchingAllAssignmentInfo ? null : _changeMeters,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: Theme.of(context).colorScheme.onSurface,
-              side: BorderSide(color: Theme.of(context).hintColor),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(4),
-              ),
-            ),
+            onPressed:
+                _isFetchingAllAssignmentInfo ||
+                    _changeInfo?['can_change'] == false
+                ? null
+                : _changeMeters,
+            style: MeterButtonStyles.outlined(context),
             icon: const Icon(Icons.swap_horiz, size: 18),
             label: const Text('Change meters…'),
           )
@@ -1043,6 +1091,7 @@ class _WgtEmsMeterGroupAssignmentState
             loggedInUser: loggedInUser!,
             itemInfo: itemInfo,
             strItemGroupIndex: widget.strItemGroupIndex,
+            onHistory: _history.isEmpty ? null : () => _openHistory(itemInfo),
             assignmentReadOnly:
                 _billed ||
                 _isAssignmentImmutable ||

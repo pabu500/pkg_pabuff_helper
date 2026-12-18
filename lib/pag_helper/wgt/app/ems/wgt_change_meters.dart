@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../comm/comm_ex.dart';
+import 'meter_button_styles.dart';
 
 typedef MeterRow = Map<String, dynamic>;
 
@@ -25,7 +26,8 @@ enum _Mode {
 
 // Cancel returns null. An uncertain result always requires a fresh primary read.
 class MeterChangeResult {
-  const MeterChangeResult(this.summary);
+  const MeterChangeResult(this.summary, {this.manual = true});
+  final bool manual;
   final String? summary;
 }
 
@@ -107,6 +109,7 @@ class _WgtChangeMetersState extends State<WgtChangeMeters> {
 
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
+      builder: MeterButtonStyles.datePicker,
       context: context,
       initialDate: _date,
       firstDate: _first!,
@@ -356,15 +359,13 @@ class _WgtChangeMetersState extends State<WgtChangeMeters> {
                     mainAxisAlignment: MainAxisAlignment.end,
                     spacing: 12,
                     children: [
-                      TextButton(onPressed: close, child: const Text('Cancel')),
+                      TextButton(
+                        style: MeterButtonStyles.text(context),
+                        onPressed: close,
+                        child: const Text('Cancel'),
+                      ),
                       FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: theme.colorScheme.secondary,
-                          foregroundColor: theme.colorScheme.onSecondary,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                        ),
+                        style: MeterButtonStyles.primary,
                         onPressed: _ready ? _save : null,
                         child: _busy
                             ? const SizedBox.square(

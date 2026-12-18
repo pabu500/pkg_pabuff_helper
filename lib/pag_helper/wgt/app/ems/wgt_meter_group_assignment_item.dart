@@ -32,8 +32,10 @@ class WgtMeterGroupAssignmentItem extends StatefulWidget {
     this.meterGroupLabel = '',
     this.regFresh,
     this.onModified,
+    this.onHistory,
   });
 
+  final VoidCallback? onHistory;
   final MdlPagAppConfig appConfig;
   final MdlPagUser loggedInUser;
   final Map<String, dynamic> itemInfo;
@@ -265,11 +267,14 @@ class _WgtMeterGroupAssignmentItemState
                                         : Theme.of(context).colorScheme.primary)
                                     .withAlpha(24),
                           ),
-                          child: Text(
-                            disabled
-                                ? "ended ${meterDate(_itemInfo['ended_at'])}"
-                                : "from ${meterDate(_itemInfo['started_at'])}",
-                            style: Theme.of(context).textTheme.bodySmall,
+                          child: InkWell(
+                            onTap: widget.onHistory,
+                            child: Text(
+                              disabled
+                                  ? "ended ${meterDate(_itemInfo['ended_at'])}"
+                                  : "from ${meterDate(_itemInfo['started_at'])}",
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
                           ),
                         ),
                       ),

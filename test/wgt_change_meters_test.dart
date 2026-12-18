@@ -14,6 +14,7 @@ import 'package:buff_helper/pag_helper/model/scope/mdl_pag_scope_profile.dart';
 import 'package:buff_helper/pag_helper/model/mdl_pag_app_context.dart';
 import 'package:buff_helper/pag_helper/model/scope/mdl_pag_scope.dart';
 import 'package:buff_helper/pag_helper/wgt/app/ems/wgt_ems_meter_group_assignment.dart';
+import 'package:buff_helper/xt_ui/style/evs2_colors.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -62,6 +63,7 @@ class Fixture {
       failRead = false;
   int reads = 0;
   final writes = <Map<String, dynamic>>[];
+  List history = [];
   List active = [old], ended = [];
   Map get owner => {
     'id': '3',
@@ -101,6 +103,7 @@ class Fixture {
           'billed': billed,
           'pending': pending,
           'active': active,
+          'history': history,
           'ended': ended,
           'today': '2026-12-14',
           'next_bill_start': '2026-11-01',
@@ -129,6 +132,21 @@ class Fixture {
             }),
             400,
           );
+        }
+        if (data['action'] == 'preview') {
+          return ok({
+            'summary': 'Preview ${data['option']}',
+            'token': 'token-${data['option']}',
+            'earliest': '2026-11-01',
+            'boundary': '2026-11-01',
+            'manual_from': data['option'] == 'C' ? '' : '2026-12-01',
+            'previous': '2026-11-15',
+            'manual_periods': ['2026-11-01'],
+            'can_restore': true,
+          });
+        }
+        if (data['action'] == 'undo') {
+          return ok({'summary': 'Changes undone', 'manual_from': ''});
         }
         final date = data['change_date'];
         if (data.containsKey('remove_meter_id')) {
@@ -163,7 +181,7 @@ class Fixture {
       ..loginToken =
           'test.${base64Url.encode(utf8.encode(jsonEncode({'sub': 'tester'})))}.test';
     user.selectedRole = MdlPagRole(
-      id: 2,
+      id: 1,
       name: 'project-admin',
       label: 'Project Admin',
     );
@@ -235,6 +253,86 @@ void main() {
     });
   }
 
+  const added = {
+    'id': '12',
+    'effective': '2026-12-14',
+    'added': '1',
+    'added_name': 'M1',
+    'added_sn': '001',
+    'share': '100',
+    'created_by': 'Operator',
+    'created_timestamp': '2026-12-14 10:00',
+    'undoable': true,
+  };
+  for (final theme in Brightness.values) {
+    check('Undo preview, required reason and continuous service $theme', (
+      t,
+      f,
+    ) async {
+      f.history = [added];
+      await f.open(t, brightness: theme);
+      await tap(t, 'Change history (1)');
+      await tap(t, 'Undo…');
+      expect(find.textContaining('Nov 2026.'), findsOneWidget);
+      expect(enabled(t, 'Undo addition'), isFalse);
+      await tap(t, 'Undo both changes and restore continuous service');
+      expect(
+        find.textContaining('Eligible for automatic usage'),
+        findsOneWidget,
+      );
+      await t.enterText(find.byType(TextField).last, 'Incorrect date');
+      await t.pumpAndSettle();
+      final confirm = t.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Undo both changes'),
+      );
+      expect(confirm.onPressed, isNotNull);
+      expect(
+        confirm.style!.backgroundColor!.resolve({}),
+        pagCallToActionFace.withAlpha(230),
+      );
+      expect(
+        confirm.style!.shape!.resolve({}),
+        const RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(5)),
+        ),
+      );
+      final cancel = find.widgetWithText(TextButton, 'Cancel');
+      expect(
+        t.widget<TextButton>(cancel).style!.foregroundColor!.resolve({}),
+        Theme.of(t.element(cancel)).colorScheme.onSurface,
+      );
+      await tap(t, 'Undo both changes');
+      expect(f.writes.last['token'], 'token-C');
+      expect(f.writes.last['reason'], 'Incorrect date');
+      expect(f.writes.last['request_key'], isNotEmpty);
+      expect(find.text('Changes undone'), findsOneWidget);
+      expect(find.text('Open manual meter billing'), findsNothing);
+    });
+  }
+  check('Blocked change explains why without submitting', (t, f) async {
+    f.history = [
+      {...added, 'undoable': false, 'blocked_reason': 'Already billed.'},
+    ];
+    await f.open(t);
+    await tap(t, 'Change history (1)');
+    expect(find.text('Already billed.'), findsOneWidget);
+    expect(find.text('Undo…'), findsNothing);
+    expect(f.writes, isEmpty);
+  });
+  check('Corrected date refreshes preview', (t, f) async {
+    f.history = [added];
+    f.active = [
+      {...old, 'started_at': '2026-12-14'},
+    ];
+    await f.open(t);
+    await tap(t, 'from 14 Dec 2026');
+    await tap(t, 'Undo…');
+    await tap(t, 'Undo and add again from another date');
+    await tap(t, 'OK');
+    expect(f.writes.last['option'], 'B');
+    expect(f.writes.last['change_date'], '2026-11-01');
+    expect(find.text('After · Preview B'), findsOneWidget);
+  });
   for (final state in ['onb', 'other', 'unbilled']) {
     check('Hidden for $state', (t, f) async {
       if (state == 'onb') f.status = 'onb';
