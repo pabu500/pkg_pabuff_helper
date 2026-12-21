@@ -57,6 +57,7 @@ class _WgtChangeMetersState extends State<WgtChangeMeters> {
   late _Mode _mode = _active.isEmpty ? _Mode.add : _Mode.replace;
   late MeterRow? _old = _active.length == 1 ? _active.single : null;
   MeterRow? _new;
+  String? _pickerHint;
   final _percent = TextEditingController(text: '100');
   bool _busy = false;
   String? _error;
@@ -104,6 +105,7 @@ class _WgtChangeMetersState extends State<WgtChangeMeters> {
     _edit(() {
       _mode = mode;
       _new = null;
+      _pickerHint = null;
     });
   }
 
@@ -152,28 +154,60 @@ class _WgtChangeMetersState extends State<WgtChangeMeters> {
     }
   }
 
+  Iterable<MeterRow> _matches(String term) =>
+      widget.candidates.where((m) => _label(m).toLowerCase().contains(term));
+
+  // Only a unique serial identifies a meter without an explicit selection.
+  // Keep the input intact so typing a longer serial never moves the cursor.
+  MeterRow? _exactSerial(String term) => term.isEmpty
+      ? null
+      : widget.candidates
+            .where(
+              (m) => m['meter_sn']?.toString().trim().toLowerCase() == term,
+            )
+            .singleOrNull;
+
+  void _search(String input) => _edit(() {
+    final term = input.trim().toLowerCase();
+    _new = _exactSerial(term);
+    _pickerHint = null;
+    if (_new != null || term.isEmpty) return;
+    if (_matches(term).isEmpty) {
+      _pickerHint =
+          'No eligible meter matches. Check the name or serial number.';
+    } else {
+      _pickerHint = 'Select a meter from the results to continue.';
+    }
+  });
+
   Widget _picker() => Autocomplete<MeterRow>(
     key: ValueKey(_mode),
     displayStringForOption: _label,
     optionsBuilder: (input) {
       final term = input.text.trim().toLowerCase();
-      return widget.candidates.where(
-        (m) =>
-            matchesMeterSerial(m, term) ||
-            _label(m).toLowerCase().contains(term),
-      );
+      // Do not cover Save or let Enter replace an exact match with a partial one.
+      return _exactSerial(term) == null ? _matches(term) : const <MeterRow>[];
     },
-    onSelected: (m) => _edit(() => _new = m),
+    onSelected: (m) => _edit(() {
+      _new = m;
+      _pickerHint = null;
+    }),
     fieldViewBuilder: (context, controller, focus, submit) => TextField(
       controller: controller,
       focusNode: focus,
-      decoration: const InputDecoration(
+      decoration: InputDecoration(
         labelText: 'Add meter (same utility)',
         hintText: 'Meter name or S/N',
-        suffixIcon: Icon(Icons.arrow_drop_down),
-        border: OutlineInputBorder(),
+        suffixIcon: Icon(_new == null ? Icons.arrow_drop_down : Icons.check),
+        border: const OutlineInputBorder(),
+        helperMaxLines: 3,
+        helperText: _new != null
+            ? 'Selected: ${_label(_new!)}'
+            : widget.candidates.isEmpty
+            ? 'No eligible meters of this utility are available in this group’s scope.'
+            : _pickerHint ?? 'Enter the full serial number or select a meter from the results.',
       ),
-      onChanged: (_) => _edit(() => _new = null),
+      onChanged: _search,
       onSubmitted: (_) => submit(),
     ),
   );
@@ -289,6 +323,7 @@ class _WgtChangeMetersState extends State<WgtChangeMeters> {
                         labelText: 'Remove meter',
                         border: OutlineInputBorder(),
                       ),
+                      hint: const Text('Select the meter to remove'),
                       initialValue: _old,
                       isExpanded: true,
                       items: [

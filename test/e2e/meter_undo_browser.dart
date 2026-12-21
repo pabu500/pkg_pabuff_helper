@@ -87,6 +87,28 @@ void main() {
       await t.pumpAndSettle();
     }
 
+    Future<void> enterSerial(
+      Finder field,
+      String serial,
+      String meter,
+      String save,
+    ) async {
+      Future<void> type(String input, bool ready) async {
+        await t.enterText(field, input);
+        await t.pumpAndSettle();
+        expect(harness.enabled(t, save), ready);
+      }
+
+      await type(serial.substring(0, 2), false);
+      await type(serial, true);
+      expect(find.text('Selected: $meter'), findsOneWidget);
+      await type('${serial}X', false);
+      expect(find.textContaining('No eligible meter matches'), findsOneWidget);
+      expect(find.text('Selected: $meter'), findsNothing);
+      await type('  ${serial.toUpperCase()}  ', true);
+      expect(find.text('Selected: $meter'), findsOneWidget);
+    }
+
     Future<void> removeAndReturn() async {
       await press(harness.change);
       await press('Remove');
@@ -96,8 +118,12 @@ void main() {
       await waitFor(find.text('ended 15 Jul 2026'));
       await press(harness.change);
       await waitFor(find.text('Save addition'));
-      await t.enterText(find.byType(TextField).at(1), '51611005');
-      await press('M2 · 51611005');
+      await enterSerial(
+        find.byType(TextField).at(1),
+        '51611005',
+        'M2 · 51611005',
+        'Save addition',
+      );
       await press('Save addition');
       await waitFor(find.text('from 18 Dec 2026'));
     }
@@ -150,8 +176,12 @@ void main() {
       );
       await press(harness.change);
       await waitFor(find.text('Save replacement'));
-      await t.enterText(find.byType(TextField).last, 'SN-new');
-      await press('M3 · SN-new');
+      await enterSerial(
+        find.byType(TextField).last,
+        'SN-new',
+        'M3 · SN-new',
+        'Save replacement',
+      );
       await press('Save replacement');
       await waitFor(find.text('from 18 Dec 2026'));
       await press('from 18 Dec 2026');

@@ -64,6 +64,7 @@ class Fixture {
   int reads = 0;
   final writes = <Map<String, dynamic>>[];
   List history = [];
+  final extraMeters = <Map<String, dynamic>>[];
   List active = [old], ended = [];
   Map get owner => {
     'id': '3',
@@ -89,6 +90,7 @@ class Fixture {
           'item_group_scope_matching_item_list': [
             old,
             fresh,
+            ...extraMeters,
             {...fresh, 'meter_type': 'W', 'item_id': '4', 'item_name': 'WATER'},
           ],
           'scope_mismatch_item_list': [],
@@ -233,7 +235,7 @@ Future<void> tap(WidgetTester t, String text) async {
 }
 
 Future<void> choose(WidgetTester t) async {
-  await t.enterText(find.byType(TextField).last, '002');
+  await t.enterText(find.byType(TextField).last, '02');
   await t.pumpAndSettle();
   expect(find.text('WATER · 002'), findsNothing);
   await tap(t, 'M2 · 002');
@@ -374,6 +376,56 @@ void main() {
       expect(find.text('Billing 3'), findsOneWidget);
     });
   }
+  for (final add in [true, false]) {
+    final save = add ? 'Save addition' : 'Save replacement';
+    check('$save requires a unique serial or an explicit selection', (
+      t,
+      f,
+    ) async {
+      f.extraMeters.add({...fresh, 'item_id': '9', 'item_name': 'M9'});
+      await f.open(t);
+      await tap(t, change);
+      if (add) await tap(t, 'Add');
+      final field = find.byType(TextField).at(1);
+      await t.enterText(field, '002');
+      await t.pumpAndSettle();
+      expect(enabled(t, save), isFalse);
+      expect(
+        find.textContaining('Select a meter from the results'),
+        findsOneWidget,
+      );
+      await tap(t, 'M2 · 002');
+      expect(enabled(t, save), isTrue);
+      await t.enterText(field, '001');
+      await t.pumpAndSettle();
+      expect(enabled(t, save), isFalse);
+      expect(find.textContaining('No eligible meter matches'), findsOneWidget);
+      expect(f.writes, isEmpty);
+    });
+
+    check('$save accepts exact serials and clears stale matches', (t, f) async {
+      f.extraMeters.add({
+        ...fresh,
+        'item_id': '9',
+        'item_name': 'M9',
+        'meter_sn': '0029',
+      });
+      await f.open(t);
+      await tap(t, change);
+      if (add) await tap(t, 'Add');
+      final field = find.byType(TextField).at(1);
+      for (final input in ['002', '', '02', '0029', '002 ']) {
+        await t.enterText(field, input);
+        await t.pumpAndSettle();
+        expect(enabled(t, save), input.trim().length >= 3);
+      }
+      expect(find.text('Selected: M2 · 002'), findsOneWidget);
+      await tap(t, save);
+      expect(f.writes.single['add_meter_id'], '2');
+      expect(f.writes.single['remove_meter_id'], add ? isNull : '1');
+    });
+  }
+
   check('Pending bill blocks saving', (t, f) async {
     f.pending = true;
     await f.open(t);
@@ -406,7 +458,7 @@ void main() {
     await choose(t);
     await tap(t, 'Add');
     expect(enabled(t, 'Save addition'), isFalse);
-    await t.enterText(find.byType(TextField).at(1), '002');
+    await t.enterText(find.byType(TextField).at(1), '02');
     await t.pumpAndSettle();
     await tap(t, 'M2 · 002');
     expect(
@@ -441,7 +493,7 @@ void main() {
     await tap(t, change);
     await tap(t, 'Add');
     expect(find.text('Remove meter'), findsNothing);
-    await t.enterText(find.byType(TextField).at(1), '002');
+    await t.enterText(find.byType(TextField).at(1), '02');
     await t.pumpAndSettle();
     await tap(t, 'M2 · 002');
     for (final value in ['', '0', '100.01', '1.234', '-1', 'NaN', '33.25']) {
