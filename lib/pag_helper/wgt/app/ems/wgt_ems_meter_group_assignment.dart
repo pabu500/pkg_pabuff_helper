@@ -238,7 +238,17 @@ class _WgtEmsMeterGroupAssignmentState
                 : xtLightGreen2,
           ),
           Text(result.summary!),
-          if (result.manual && widget.manualBillingBuilder != null)
+          if (result.mode != null && result.manual) Text(amrGuidance(result.mode!)),
+          if (result.manual && widget.manualBillingBuilder != null && result.mode != null)
+            OutlinedButton(
+              style: MeterButtonStyles.outlined(context),
+              onPressed: () => xtShowModelBottomSheet(
+                context,
+                widget.manualBillingBuilder!(_currentTenantInfo!),
+              ),
+              child: const Text('Open manual meter billing'),
+            )
+          else if (result.manual && widget.manualBillingBuilder != null)
             FilledButton(
               style: MeterButtonStyles.primary,
               onPressed: () => xtShowModelBottomSheet(

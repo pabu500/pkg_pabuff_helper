@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:developer' as dev;
 
+import 'package:buff_helper/pagrid_helper/ems_helper/billing_helper/cw_bill/meter_reading_table.dart';
+
 import 'package:buff_helper/pag_helper/model/mdl_pag_app_config.dart';
 import 'package:buff_helper/pag_helper/wgt/app/ems/bill_write_notification.dart';
 import 'package:buff_helper/pag_helper/wgt/ls/wgt_item_delete_op.dart';
@@ -28,6 +30,28 @@ double? _billFieldToDouble(dynamic value) {
     return value.toDouble();
   }
   return value == null ? null : double.tryParse(value.toString());
+}
+
+class AmrMeterBreakdown extends StatelessWidget {
+  const AmrMeterBreakdown(this.slot, {super.key});
+
+  final Map slot;
+
+  @override
+  Widget build(BuildContext context) {
+    final lines = cwAmrIntervals(slot);
+    if (lines.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final line in lines)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+            child: Text(line, style: Theme.of(context).textTheme.bodySmall),
+          ),
+      ],
+    );
+  }
 }
 
 class WgtPagCompositeBillView2 extends StatefulWidget {
@@ -200,6 +224,9 @@ class _WgtPagCompositeBillView2State extends State<WgtPagCompositeBillView2> {
       child: Column(
         children: [
           verticalSpaceSmall,
+          if (!_gettingBill)
+            for (final slot in _bill['singular_billing_rec_list'] ?? const [])
+              AmrMeterBreakdown(slot),
           isItemMFD && _deleteResultText.isNotEmpty
               ? _deleteResultText.contains('deleted')
                   ? getInfoTextPrompt(

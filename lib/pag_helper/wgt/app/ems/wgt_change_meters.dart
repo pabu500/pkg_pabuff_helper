@@ -24,9 +24,14 @@ enum _Mode {
   final String save;
 }
 
+String amrGuidance(String mode) => mode == 'split'
+    ? 'Try automatic billing. If change readings are missing, use manual meter billing for the whole bill.'
+    : 'Try automatic billing for earlier periods. Use manual meter billing if a change falls inside the period.';
+
 // Cancel returns null. An uncertain result always requires a fresh primary read.
 class MeterChangeResult {
-  const MeterChangeResult(this.summary, {this.manual = true});
+  const MeterChangeResult(this.summary, {this.manual = true, this.mode});
+  final String? mode;
   final bool manual;
   final String? summary;
 }
@@ -137,7 +142,7 @@ class _WgtChangeMetersState extends State<WgtChangeMeters> {
         if (_adding)
           "${_new!['item_name']} added at ${_share(result['percentage'])}%",
       ].join(' · ');
-      if (mounted) Navigator.pop(context, MeterChangeResult(summary));
+      if (mounted) Navigator.pop(context, MeterChangeResult(summary, mode: widget.info['amr_mode']));
     } on PagRequestRejected catch (e) {
       if (mounted && e.message.contains('Commit result is unknown')) {
         Navigator.pop(context, const MeterChangeResult(null));
@@ -214,6 +219,13 @@ class _WgtChangeMetersState extends State<WgtChangeMeters> {
 
   String get _note {
     final date = meterDate(_iso);
+    final mode = widget.info['amr_mode'];
+    if (mode != null) {
+      final action = _removing
+          ? "${_old!['item_name']} ends${_adding ? " and ${_new!['item_name']} starts" : ''}"
+          : "${_new!['item_name']} starts";
+      return '$action on $date at 00:00. ${amrGuidance(mode)}';
+    }
     final short = DateFormat('dd MMM').format(_date);
     final start = _adding ? " when ${_new!['item_name']} starts" : '';
     return "${_old!['item_name']} ends$start on $date. Bill the period containing $short "
@@ -382,8 +394,8 @@ class _WgtChangeMetersState extends State<WgtChangeMeters> {
                       error,
                       style: TextStyle(color: theme.colorScheme.error),
                     )
-                  else if (_removing &&
-                      _old != null &&
+                  else if (((_removing && _old != null) ||
+                          (!_removing && widget.info['amr_mode'] != null)) &&
                       (!_adding || _new != null))
                     Container(
                       padding: const EdgeInsets.all(12),

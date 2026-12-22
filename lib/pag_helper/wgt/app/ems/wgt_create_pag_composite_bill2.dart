@@ -1,3 +1,4 @@
+import 'meter_button_styles.dart';
 import 'bill_write_notification.dart';
 import 'bill_collection_start.dart';
 import 'bill_payment_hold_controller.dart';
@@ -118,6 +119,9 @@ class _WgtCreatePagCompositeBill2State
   void _refreshPaymentHold() { if (mounted) _edit(() {}); }
 
   final _manualRefusal = ValueNotifier(0);
+  final _openManual = ValueNotifier(0);
+  bool get _amrUnavailable => !_hasManualPeriods &&
+      _errorText.contains('AMR unavailable for meter ');
 
   bool get _hasManualPeriods =>
       widget.loggedInUser.selectedScope.projectProfile?.name ==
@@ -243,7 +247,7 @@ class _WgtCreatePagCompositeBill2State
       dev.log('Error generating bill: $err');
       if (manual) _manualRefusal.value++;
       _errorText = getErrorText(err, defaultErrorText: defaultErrorText);
-      showInfoDialog(context, 'Error', _errorText);
+      if (!_amrUnavailable) showInfoDialog(context, 'Error', _errorText);
     } finally {
       if (mounted) setState(() => _generatingBill = false);
     }
@@ -456,6 +460,7 @@ class _WgtCreatePagCompositeBill2State
   void dispose() {
     _paymentHold.removeListener(_refreshPaymentHold);
     _manualRefusal.dispose();
+    _openManual.dispose();
     _paymentHold.dispose();
     super.dispose();
   }
@@ -579,6 +584,12 @@ class _WgtCreatePagCompositeBill2State
                 verticalSpaceSmall,
                 if (_billResult.isEmpty)
                   getGenBillButton(),
+                if (_amrUnavailable && widget.loggedInUser.selectedRole != null)
+                  OutlinedButton(
+                    style: MeterButtonStyles.outlined(context),
+                    onPressed: _generatingBill ? null : () => _openManual.value++,
+                    child: const Text('Open manual meter billing'),
+                  ),
                 verticalSpaceTiny,
                 getCheckers(),
                 verticalSpaceTiny,
@@ -868,6 +879,7 @@ class _WgtCreatePagCompositeBill2State
                 _edit(() {
                   _singularBillWgtList.add(WgtCreatePagSingularBill2(
                     manualRefusal: _manualRefusal,
+                    openManual: _openManual,
                     initialManual: widget.manualTenant != null,
                     key: singularBillKey,
                     appConfig: widget.appConfig,
@@ -1745,7 +1757,7 @@ class _WgtCreatePagCompositeBill2State
     return Padding(
       padding: sidePadding,
       child: WgtCommButton(
-        label: 'Generate Bill',
+        label: _amrUnavailable ? 'Retry automatic billing' : 'Generate Bill',
         width: 350,
         height: 45,
         enabled: enableGenBill && !_generatingBill,

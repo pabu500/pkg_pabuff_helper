@@ -40,6 +40,7 @@ class WgtCreatePagSingularBill2 extends StatefulWidget {
     required this.singularBillKey,
     this.initialManual = false,
     this.manualRefusal,
+    this.openManual,
     this.width,
     this.sidePadding = const EdgeInsets.only(left: 0, right: 60),
     this.onChanged,
@@ -54,6 +55,7 @@ class WgtCreatePagSingularBill2 extends StatefulWidget {
   final UniqueKey singularBillKey;
   final bool initialManual;
   final ValueNotifier<int>? manualRefusal;
+  final ValueNotifier<int>? openManual;
   final double? width;
   final EdgeInsets sidePadding;
   final Function(UniqueKey, Map<String, dynamic>)? onChanged;
@@ -122,9 +124,9 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
         'use_auto_usage': _useAutoUsage.toString(),
         if (!_useAssignedTps)
           for (final entry in _tariffPackages.entries)
-            if (_useAutoUsage || !_usesMeterIntervals || entry.value.isNotEmpty)
+            if (!_usesMeterIntervals || entry.value.isNotEmpty)
               'tariff_package_${entry.key.toLowerCase()}':
-                  _useAutoUsage || !_usesMeterIntervals
+                  !_usesMeterIntervals
                       ? Map<String, dynamic>.of(entry.value)
                       : {'id': entry.value['id'].toString()},
       };
@@ -132,6 +134,17 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
   // Never submit a rejected snapshot again. Only a fresh response can
   // restore a draft, and only for an exact interval ID in this period.
   final _rejectedQuantities = <String, String>{};
+
+  void _switchToManual() {
+    if (!_useAutoUsage || !_usesMeterIntervals) return;
+    setState(() {
+      _useAutoUsage = false;
+      _checkingCoverage = false;
+      _invalidateManualMeters();
+      _checkUsageOK();
+    });
+    _checkSingularBillReady();
+  }
 
   void _onManualRefusal() {
     if (_useAutoUsage || !_usesMeterIntervals) return;
@@ -519,6 +532,7 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
     super.initState();
 
     widget.manualRefusal?.addListener(_onManualRefusal);
+    widget.openManual?.addListener(_switchToManual);
     _selectedFromDateTime = widget.fromDateTime;
     _selectedToDateTime = widget.toDateTime;
   }
@@ -526,6 +540,10 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
   @override
   void didUpdateWidget(WgtCreatePagSingularBill2 oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.openManual != widget.openManual) {
+      oldWidget.openManual?.removeListener(_switchToManual);
+      widget.openManual?.addListener(_switchToManual);
+    }
     if (oldWidget.manualRefusal != widget.manualRefusal) {
       oldWidget.manualRefusal?.removeListener(_onManualRefusal);
       widget.manualRefusal?.addListener(_onManualRefusal);
@@ -535,6 +553,7 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
   @override
   void dispose() {
     widget.manualRefusal?.removeListener(_onManualRefusal);
+    widget.openManual?.removeListener(_switchToManual);
     super.dispose();
   }
 

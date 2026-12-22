@@ -120,7 +120,7 @@ http.Response _result(String key, Object value) => http.Response(
   200,
 );
 
-Future<void> _pump(WidgetTester tester, Widget child) async {
+Future<void> _pump(WidgetTester tester, Widget child, {bool dark = false}) async {
   tester.view.physicalSize = const Size(1400, 1700);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -129,6 +129,7 @@ Future<void> _pump(WidgetTester tester, Widget child) async {
     ChangeNotifierProvider(
       create: (_) => PagUserProvider()..setCurrentUser(_user),
       child: MaterialApp(
+        theme: dark ? ThemeData.dark() : ThemeData.light(),
         // The existing fixed-width date picker overflows with Flutter's wide
         // test font unless the displayed test text is scaled down.
         builder: (context, child) => MediaQuery(
@@ -167,6 +168,25 @@ Future<void> _setManual(WidgetTester tester, {int index = 0}) async {
   );
   await tester.tap(checkboxes.last);
   await tester.pump();
+}
+
+/// Local browser integration fixture. The billing controls and request builder are real.
+Future<void> selectAmrPeriod(WidgetTester tester, int month, {bool dark = false}) async {
+  await _pump(tester, WgtCreatePagCompositeBill2(
+    key: UniqueKey(), appConfig: _config, pagAppContext: _context, loggedInUser: _user,
+  ), dark: dark);
+  tester.widget<WgtListSearchItemFlexi>(find.byType(WgtListSearchItemFlexi))
+      .onResult!({'item_list': [{..._tenant, 'id': '3', 'lc_status': 'normal', 'tp_id_e': '1'}]});
+  await tester.pump();
+  await tester.tap(find.text('Add Singular Bill'));
+  await tester.pump();
+  await _setMonth(tester, month);
+  WgtDatePicker picker(String label) => tester.widgetList<WgtDatePicker>(
+      find.byType(WgtDatePicker)).singleWhere((w) => w.label == label);
+  picker('Set Bill Date').onDateChanged!(DateTime(2026, month+1, 2));
+  await tester.pump();
+  picker('Set Collection End Date').onDateChanged!(DateTime(2026, month+1, 1));
+  await tester.pumpAndSettle();
 }
 
 void main() {

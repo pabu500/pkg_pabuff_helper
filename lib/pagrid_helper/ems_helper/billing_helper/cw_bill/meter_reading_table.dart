@@ -125,6 +125,32 @@ pw.Table cwManualMeterTable({
   );
 }
 
+/// Shared between the operator review and the printed meter page.
+List<String> cwAmrIntervals(Map singular) {
+  final snapshot = singular['billed_meter_details'];
+  if (snapshot is! Map || snapshot['historical_amr'] == null) return [];
+  final plan = snapshot['historical_amr'];
+  if (snapshot['version'] != 1 || plan['version'] != 1) {
+    throw const FormatException('Unsupported historical AMR snapshot');
+  }
+  final unit = snapshot['sections'].first['unit'];
+  return [
+    for (final s in plan['segments'])
+      "AMR  ${s['serial']}  /  ${_manualMeterTime(s['start'])} to "
+      "${_manualMeterTime(s['end'])} (exclusive)  /  "
+      "${s['share']}%  x  ${s['factor']}  /  ${s['allocated']} $unit"
+      "${_actualTimes(s)}",
+  ];
+}
+
+String _actualTimes(Map s) {
+  if (s['start'] == s['first_actual'] && s['end'] == s['last_actual']) {
+    return '';
+  }
+  return "  /  Read at ${_manualMeterTime(s['first_actual'])} and "
+      "${_manualMeterTime(s['last_actual'])}";
+}
+
 /// A null result allows legacy bills and generated previews to use their live rows.
 pw.Widget? cwFrozenMeterSection(
   Map<String, dynamic> singular,
@@ -153,6 +179,8 @@ pw.Widget? cwFrozenMeterSection(
         pw.Text(' ${section['label']}', style: normal),
       ]),
       pw.SizedBox(height: 2),
+      for (final line in cwAmrIntervals(singular))
+        pw.Align(alignment: pw.Alignment.centerLeft, child: pw.Text(line, style: tiny)),
       cwMeterReadingTable(
         unit: unit,
         style: tiny,

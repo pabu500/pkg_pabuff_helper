@@ -191,6 +191,7 @@ class _UndoState extends State<UndoMeterChange> {
           MeterChangeResult(
             result['summary'],
             manual: result['manual_from'] != '',
+            mode: result['amr_mode'],
           ),
         );
       }
@@ -249,6 +250,9 @@ class _UndoState extends State<UndoMeterChange> {
     final months = (data['manual_periods'] as List)
         .map((start) => DateFormat('MMM yyyy').format(DateTime.parse(start)))
         .toList();
+    if (data['amr_mode'] != null) {
+      return "${amrGuidance(data['amr_mode'])} Check ${months.join(', ')}.";
+    }
     return 'Manual billing for periods starting before ${meterDate(data['manual_from'])}. Monthly periods include ${months.join(", ")}.';
   }
 

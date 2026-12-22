@@ -54,6 +54,7 @@ const refusal =
 
 class Fixture {
   String project = 'cw_p2';
+  String? amrMode;
   String status = 'normal';
   bool billed = true,
       pending = false,
@@ -103,6 +104,7 @@ class Fixture {
         return ok({
           'tenant': owner,
           'billed': billed,
+          if (amrMode != null) 'amr_mode': amrMode,
           'pending': pending,
           'active': active,
           'history': history,
@@ -255,6 +257,27 @@ void main() {
     });
   }
 
+  for (final brightness in Brightness.values) {
+    for (final split in [true, false]) {
+      check('AMR guidance for $brightness, split=$split', (t, f) async {
+        f.amrMode = split ? 'split' : 'stable';
+        await f.open(t, brightness: brightness);
+        await tap(t, change);
+        if (split) await tap(t, 'Add');
+        await t.enterText(find.byType(TextField).at(1), '002');
+        await t.pumpAndSettle();
+        final guidance = split
+            ? 'If change readings are missing'
+            : 'if a change falls inside the period';
+        expect(find.textContaining(guidance), findsOneWidget);
+        await tap(t, split ? 'Save addition' : 'Save replacement');
+        expect(find.textContaining(guidance), findsOneWidget);
+        expect(find.widgetWithText(OutlinedButton, 'Open manual meter billing'), findsOneWidget);
+        await tap(t, 'Open manual meter billing');
+        expect(find.text('Billing 3'), findsOneWidget);
+      });
+    }
+  }
   const added = {
     'id': '12',
     'effective': '2026-12-14',
