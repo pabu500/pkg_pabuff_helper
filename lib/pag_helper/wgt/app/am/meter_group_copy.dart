@@ -73,6 +73,17 @@ class _CopyPickerState extends State<_CopyPicker> {
         );
         if (!mounted || request != _request) return;
         _results = List<Map<String, dynamic>>.from(rows);
+        final exact = _results
+            .where(
+              (row) =>
+                  row['name']?.toString().trim().toLowerCase() ==
+                  term.toLowerCase(),
+            )
+            .singleOrNull;
+        if (exact != null) {
+          await _preview(exact);
+          return;
+        }
         if (_results.isEmpty) _message = 'No matching EMS groups';
       } catch (e) {
         if (!mounted || request != _request) return;
@@ -199,9 +210,13 @@ class _CopyPickerState extends State<_CopyPicker> {
           if (_loading) const LinearProgressIndicator(),
           if (_message.isNotEmpty)
             Text(_message, style: TextStyle(color: colors.error)),
-          if (source == null)
+          if (!_loading && (source == null || _message.isNotEmpty))
             Text(
-              'Leave empty to create an empty group, as today.',
+              _text.text.trim().isEmpty
+                  ? 'Leave blank for an empty group. Enter a full group name to preview a copy.'
+                  : _results.isEmpty
+                  ? 'Clear the source to create an empty group or try another search.'
+                  : 'Select a result to copy its meters or clear the source to create an empty group.',
               style: theme.textTheme.bodySmall,
             ),
           if (_results.isNotEmpty)
@@ -247,7 +262,7 @@ class _CopyPickerState extends State<_CopyPicker> {
                 child: Text(warning, style: TextStyle(color: amber)),
               ),
             Text(
-              'Label and scope pre-filled from the source; editable.',
+              'Edit the label or scope before creating the copy. Clear Location to use the Location Group.',
               style: theme.textTheme.bodySmall,
             ),
           ],

@@ -72,6 +72,10 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
   Map<String, dynamic>? _source;
   Map<String, dynamic>? _scopeSeed;
   bool _editedScope = false, _editedLabel = false, _previewPending = false;
+  bool _scopePending = false;
+  bool get _canCopy =>
+      selectedServiceType == MeterGroupServiceType.ems &&
+      widget.loggedInUser.selectedScope.projectProfile?.name == 'cw_p2';
   int _count = 0;
   String? _copySuccess;
   Key _pickerKey = UniqueKey();
@@ -84,15 +88,17 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
       _newItem = true;
       _createSuccess = false;
       _errorText = '';
-      _selectedMeterType = null;
-      if (source != null || !_editedLabel) {
+      // An exact name may finish loading after the user has edited the form.
+      // Seed only untouched fields, and keep the manual type for Clear source.
+      if (!_editedLabel) {
         _newItemLabel = source?['label'];
         _newItemLabelResetKey = UniqueKey();
         _isNewItemLabelValidated =
             validateTenantLabel(_newItemLabel ?? '') == null;
       }
-      if (source != null || !_editedScope) {
+      if (!_editedScope && (!_scopePending || source == null)) {
         _scopeSetterKey = UniqueKey();
+        _scopePending = false;
         _scopeSeed = source;
         _itemScopeMap.clear();
         for (final level in [
@@ -110,7 +116,6 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
           }
         }
       }
-      _editedScope = _editedLabel = false;
     });
   }
 
@@ -218,7 +223,7 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
     if (!_newItem) {
       return false;
     }
-    if (_createWait || _previewPending) {
+    if (_createWait || _previewPending || _scopePending) {
       return false;
     }
     if (_errorText.isNotEmpty) {
@@ -273,13 +278,7 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
                     // verticalSpaceRegular,
                     // getServiceTypeSelector(),
                     // verticalSpaceTiny,
-                    if (selectedServiceType == MeterGroupServiceType.ems &&
-                        widget
-                                .loggedInUser
-                                .selectedScope
-                                .projectProfile
-                                ?.name ==
-                            'cw_p2')
+                    if (_canCopy)
                       _CopyPicker(
                         key: _pickerKey,
                         form: widget,
@@ -294,6 +293,10 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
                     getMeterTypeSelector(),
                     verticalSpaceTiny,
                     getItemScopeSetter(),
+                    if (_scopePending)
+                      const Text(
+                        'Confirm the scope with the check mark before creating the group.',
+                      ),
                     verticalSpaceRegular,
                     WgtCommButton(
                       enabled: _checkEnableButton(),
@@ -448,7 +451,7 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
               WgtTextField(
                 key: _newItemLabelResetKey,
                 initialValue: _newItemLabel,
-                validateOnChange: _source != null,
+                validateOnChange: _canCopy,
                 appConfig: widget.appConfig,
                 hintText: 'Label',
                 labelText: 'Label',
@@ -655,8 +658,12 @@ class _CreateItemState extends State<WgtCreateMeterGroup> {
         width: width,
         labelWidth: 130,
         itemScopeMap: _scopeSeed,
-        forItemKind: PagItemKind.tariff,
-        // forScopeType: widget.itemType is PagScopeType ? widget.itemType : null,
+        forItemKind: PagItemKind.meterGroup,
+        isFlexiScope: _canCopy,
+        updateUiOnly: true,
+        onPendingChange: _canCopy
+            ? (pending) => setState(() => _scopePending = pending)
+            : null,
         onScopeSet: (dynamic profile) {
           _editedScope = true;
           _errorText = '';

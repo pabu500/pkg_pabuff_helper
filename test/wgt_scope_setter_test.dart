@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:buff_helper/pag_helper/def_helper/dh_meter_group.dart';
@@ -18,6 +19,8 @@ import 'package:buff_helper/pag_helper/pag_project_repo.dart';
 import 'package:buff_helper/pag_helper/wgt/app/am/wgt_create_meter_group.dart';
 import 'package:buff_helper/pag_helper/wgt/scope/wgt_scope_setter.dart';
 import 'package:buff_helper/pag_helper/wgt/wgt_input_dropdown.dart';
+import 'package:buff_helper/pag_helper/wgt/wgt_comm_button.dart';
+import 'package:buff_helper/up_helper/helper/device_def.dart' show MeterTypeTag;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -147,7 +150,213 @@ Future<void> select<T>(WidgetTester tester, T value) async {
   await tester.pumpAndSettle();
 }
 
+http.Response result(Object? value) => http.Response(
+  jsonEncode({
+    'data': {
+      'result_key': 'value',
+      'result': {'value': value},
+    },
+  }),
+  200,
+  headers: {'content-type': 'application/json; charset=utf-8'},
+);
+
+const copySource = {
+  'id': '42',
+  'name': 'mg-old',
+  'label': 'Source group',
+  'meter_type': 'E',
+  'tenant_label': 'Old tenant',
+  'lc_status': 'terminated',
+  'site_group_id': '1',
+  'site_group_name': 'sites',
+  'site_id': '2',
+  'site_name': 'site',
+  'building_id': '3',
+  'building_name': 'building',
+  'location_group_id': '4',
+  'location_group_name': 'group',
+  'location_id': '5',
+  'location_name': 'location',
+};
+
 void main() {
+  testWidgets('A late exact result cannot restore a cleared source', (
+    tester,
+  ) async {
+    final fixture = ScopeFixture();
+    final response = Completer<http.Response>();
+    var calls = 0;
+    await http.runWithClient(
+      () async {
+        await fixture.show(
+          tester,
+          meterGroupService: MeterGroupServiceType.ems,
+        );
+        await tester.enterText(find.byType(TextField).first, 'mg-old');
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(calls, 1);
+        await tester.tap(find.byTooltip('Clear source'));
+        response.complete(result([copySource]));
+        await tester.pumpAndSettle();
+        expect(calls, 1);
+        expect(find.text('Create Meter Group'), findsOneWidget);
+        expect(find.text('from source'), findsNothing);
+      },
+      () => MockClient((request) {
+        calls++;
+        return response.future;
+      }),
+    );
+  });
+
+  testWidgets(
+    'A copied location can be cleared up to Building with no stale IDs',
+    (tester) async {
+      final fixture = ScopeFixture();
+      // The project tree sometimes contains only groups until locations load.
+      fixture.locationGroup.locationList = [];
+      Map? sent;
+      await http.runWithClient(
+        () async {
+          await fixture.show(
+            tester,
+            meterGroupService: MeterGroupServiceType.ems,
+          );
+          await tester.enterText(find.byType(TextField).first, 'mg-old');
+          await tester.pump(const Duration(milliseconds: 350));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byIcon(Icons.edit));
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .widget<WgtInputDropdown>(find.byType(WgtInputDropdown))
+                .initialValue?['value'],
+            '5',
+          );
+          await tester.tap(
+            find.byType(DropdownButton<MdlPagLocationGroupProfile>),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('-- None --').last);
+          await tester.pumpAndSettle();
+          await tester.tap(find.byIcon(Icons.check));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Create Copy (0 meters)'));
+          await tester.pumpAndSettle();
+          expect(sent?['copy_from_meter_group_id'], '42');
+          expect(sent?['item_scope_info']['building_id'], '3');
+          expect(
+            sent?['item_scope_info'],
+            isNot(contains('location_group_id')),
+          );
+          expect(sent?['item_scope_info'], isNot(contains('location_id')));
+        },
+        () => MockClient((request) async {
+          switch (request.url.pathSegments.last) {
+            case 'search_copy_sources':
+              return result([copySource]);
+            case 'get_meter_group_meter_list':
+              return http.Response(
+                jsonEncode({
+                  'data': {'item_group_item_list': []},
+                }),
+                200,
+              );
+            case 'create_meter_group':
+              sent = jsonDecode(request.body)['request'];
+              return result({
+                'name': 'mg-new',
+                'source_name': 'mg-old',
+                'meter_count': 0,
+              });
+            default:
+              return fixture.client().get(request.url);
+          }
+        }),
+      );
+    },
+  );
+
+  for (final brightness in Brightness.values) {
+    testWidgets(
+      'Create a building group after clearing a search (${brightness.name})',
+      (tester) async {
+        final fixture = ScopeFixture();
+        Map? sent;
+        await http.runWithClient(
+          () async {
+            await fixture.show(
+              tester,
+              meterGroupService: MeterGroupServiceType.ems,
+              brightness: brightness,
+            );
+            await select(tester, fixture.siteGroup);
+            await select(tester, fixture.site);
+            await select(tester, fixture.building);
+            await tester.tap(find.byIcon(Icons.check));
+            await tester.pumpAndSettle();
+            await select(tester, MeterTypeTag.E);
+            await tester.enterText(find.byType(TextField).at(1), 'Koptiam');
+            await tester.pumpAndSettle();
+            bool ready() => tester
+                .widget<WgtCommButton>(find.byType(WgtCommButton))
+                .enabled;
+            expect(ready(), isTrue);
+            await tester.enterText(find.byType(TextField).first, 'missing');
+            await tester.pump(const Duration(milliseconds: 350));
+            await tester.pumpAndSettle();
+            expect(ready(), isFalse);
+            expect(find.text('No matching EMS groups'), findsOneWidget);
+            expect(find.textContaining('Clear the source'), findsOneWidget);
+            await tester.tap(find.byTooltip('Clear source'));
+            await tester.pumpAndSettle();
+            expect(ready(), isTrue);
+            // A preview must not overwrite an already entered label or scope.
+            await tester.enterText(find.byType(TextField).first, 'mg-old');
+            await tester.pump(const Duration(milliseconds: 350));
+            await tester.pumpAndSettle();
+            expect(find.text('from source'), findsOneWidget);
+            expect(find.text('Koptiam'), findsOneWidget);
+            expect(dropdown<MdlPagLocationGroupProfile>(tester).value, isNull);
+            await tester.tap(find.byTooltip('Clear source'));
+            await tester.pumpAndSettle();
+            expect(ready(), isTrue);
+            await tester.tap(find.text('Create Meter Group'));
+            await tester.pumpAndSettle();
+            expect(sent?['item_scope_info']['building_id'], '3');
+            expect(
+              sent?['item_scope_info'],
+              isNot(contains('location_group_id')),
+            );
+            expect(sent?['item_scope_info'], isNot(contains('location_id')));
+            expect(sent, isNot(contains('copy_from_meter_group_id')));
+            expect(sent?['label'], 'Koptiam');
+          },
+          () => MockClient((request) async {
+            final create =
+                request.url.pathSegments.last == 'create_meter_group';
+            if (create) sent = jsonDecode(request.body)['request'];
+            if (create) return result({'name': 'mg-new'});
+            if (request.url.pathSegments.last == 'get_meter_group_meter_list') {
+              return http.Response(
+                jsonEncode({
+                  'data': {'item_group_item_list': []},
+                }),
+                200,
+              );
+            }
+            return result(
+              jsonDecode(request.body)['request']['search'] == 'mg-old'
+                  ? [copySource]
+                  : [],
+            );
+          }),
+        );
+      },
+    );
+  }
+
   for (final brightness in Brightness.values) {
     testWidgets(
       'CW-P2 copy preview, edits and submission in ${brightness.name} mode',
@@ -156,38 +365,9 @@ void main() {
         var attempts = 0;
         Map? sent;
         final client = MockClient((request) async {
-          http.Response result(dynamic value) => http.Response(
-            jsonEncode({
-              'data': {
-                'result_key': 'value',
-                'result': {'value': value},
-              },
-            }),
-            200,
-            headers: {'content-type': 'application/json; charset=utf-8'},
-          );
           switch (request.url.pathSegments.last) {
             case 'search_copy_sources':
-              return result([
-                {
-                  'id': '42',
-                  'name': 'mg-old',
-                  'label': 'Source group',
-                  'meter_type': 'E',
-                  'tenant_label': 'Old tenant',
-                  'lc_status': 'terminated',
-                  'site_group_id': '1',
-                  'site_group_name': 'sites',
-                  'site_id': '2',
-                  'site_name': 'site',
-                  'building_id': '3',
-                  'building_name': 'building',
-                  'location_group_id': '4',
-                  'location_group_name': 'group',
-                  'location_id': '5',
-                  'location_name': 'location',
-                },
-              ]);
+              return result([copySource]);
             case 'get_meter_group_meter_list':
               return http.Response(
                 jsonEncode({
@@ -242,18 +422,27 @@ void main() {
           );
           expect(find.text('Create Meter Group'), findsOneWidget);
           expect(
-            find.text('Leave empty to create an empty group, as today.'),
+            find.text(
+              'Leave blank for an empty group. Enter a full group name to preview a copy.',
+            ),
             findsOneWidget,
           );
           Future<void> pick() async {
-            await tester.enterText(find.byType(TextField).first, 'mg-old');
+            await tester.enterText(find.byType(TextField).first, 'mg-');
             await tester.pump(const Duration(milliseconds: 350));
             await tester.pumpAndSettle();
+            expect(
+              find.textContaining('Select a result to copy'),
+              findsOneWidget,
+            );
             await tester.tap(find.text('mg-old · Source group'));
             await tester.pumpAndSettle();
           }
 
-          await pick();
+          // A unique full group name loads the preview without a result tap.
+          await tester.enterText(find.byType(TextField).first, ' MG-OLD ');
+          await tester.pump(const Duration(milliseconds: 350));
+          await tester.pumpAndSettle();
           for (final text in [
             'Tenant: Old tenant (terminated) · Type E · 1 meters',
             'Pump',
@@ -306,9 +495,34 @@ void main() {
           expect(sent?['meter_type'], 'E');
           await tester.enterText(find.byType(TextField).at(1), 'Edited label');
           await tester.pumpAndSettle();
+          await tester.tap(find.byIcon(Icons.edit));
+          await tester.pumpAndSettle();
+          final location = find.byType(WgtInputDropdown);
+          await tester.tap(
+            find.descendant(of: location, matching: find.byIcon(Icons.clear)),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            tester.widget<WgtInputDropdown>(location).initialValue,
+            isNull,
+          );
+          expect(
+            tester.widget<WgtCommButton>(find.byType(WgtCommButton)).enabled,
+            isFalse,
+          );
+          expect(find.textContaining('Confirm the scope'), findsOneWidget);
+          await tester.tap(find.byIcon(Icons.check));
+          await tester.pumpAndSettle();
+          expect(
+            tester.widget<WgtInputDropdown>(location).initialValue,
+            isNull,
+          );
           await tester.tap(find.text('Create Copy (1 meters)'));
           await tester.pumpAndSettle();
           expect(sent?['label'], 'Edited label');
+          expect(sent?['item_scope_info']['location_group_id'], '4');
+          expect(sent?['item_scope_info'], isNot(contains('location_id')));
+          expect(sent?['copy_from_meter_group_id'], '42');
           expect(find.text('✓ Meter Group created'), findsOneWidget);
           expect(
             find.text(

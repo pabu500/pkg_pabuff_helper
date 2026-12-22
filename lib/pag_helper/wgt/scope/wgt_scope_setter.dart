@@ -30,6 +30,7 @@ class WgtScopeSetter extends StatefulWidget {
     this.forItemKind, // the kind of item that the scope is being set for
     this.forScopeType, // used when the scope setter is used for a scope type, otherwise null
     this.onScopeSet,
+    this.onPendingChange,
     this.showCommitted = true,
     this.isEditable = true,
     this.isSingleLabel = false,
@@ -56,6 +57,9 @@ class WgtScopeSetter extends StatefulWidget {
   final MdlPagScope? initialScope; // the scope to be set initially
   // final String singleScopeLabel;
   final Function(dynamic)? onScopeSet;
+
+  /// Keep an enclosing create form from submitting the previous scope.
+  final ValueChanged<bool>? onPendingChange;
   final bool showCommitted;
   final String committedMessage;
   final bool isFlexiScope;
@@ -159,6 +163,8 @@ class _WgtScopeSetterState extends State<WgtScopeSetter> {
   UniqueKey? _locationInputSelectKey;
 
   bool _isProjectScope = false;
+  bool get _flexibleMeterGroup =>
+      widget.isFlexiScope && widget.forItemKind == PagItemKind.meterGroup;
 
   // late final TextEditingController _locationInputSelectController = TextEditingController();
 
@@ -167,6 +173,7 @@ class _WgtScopeSetterState extends State<WgtScopeSetter> {
     // if (widget.forScopeType == null) return;
     if (widget.forScopeType == PagScopeType.location) return;
 
+    final parent = _selectedLocationGroupProfile;
     if (_isFetchingChildrenList) return;
     // setState(() {
     _isFetchingChildrenList = true;
@@ -221,7 +228,10 @@ class _WgtScopeSetterState extends State<WgtScopeSetter> {
         ),
       );
 
-      if (!mounted) return;
+      if (!mounted ||
+          (_flexibleMeterGroup && parent != _selectedLocationGroupProfile)) {
+        return;
+      }
       dev.log('getScopeChildrenList result');
 
       if (result['scope_info_list'] == null) {
@@ -254,8 +264,10 @@ class _WgtScopeSetterState extends State<WgtScopeSetter> {
       dev.log(e.toString());
       rethrow;
     } finally {
-      _isFetchingChildrenList = false;
-      _childrenListFetched = true;
+      if (!_flexibleMeterGroup || parent == _selectedLocationGroupProfile) {
+        _isFetchingChildrenList = false;
+        _childrenListFetched = true;
+      }
       // if (mounted) {
       //   setState(() {
       //     _enableSearch = _enableSearchButton();
@@ -265,15 +277,11 @@ class _WgtScopeSetterState extends State<WgtScopeSetter> {
   }
 
   void _onLocationListFetched(dynamic result) {
-    if (widget.isFlexiScope && _selectedLocation?.id == -1) {
-      // return;
-    }
-
     _locationList.clear();
     for (var item in result['scope_info_list']) {
       _locationList.add(MdlPagLocation.fromJson(item));
     }
-    if (widget.isFlexiScope) {
+    if (widget.isFlexiScope && !_flexibleMeterGroup) {
       _locationList.add(nullLocation);
     }
     dev.log('locationList: ${_locationList.map((e) => e.name).toList()}');
@@ -289,7 +297,10 @@ class _WgtScopeSetterState extends State<WgtScopeSetter> {
     // after any commit, _selectedLocation is set to the committed location
     // and no longer use the value from widget.itemScopeMap
     String? locationName =
-        _selectedLocation?.name ?? widget.itemScopeMap?['location_name'];
+        _selectedLocation?.name ??
+        (_flexibleMeterGroup && _isModified
+            ? null
+            : widget.itemScopeMap?['location_name']);
     dev.log('_selectedLocation: ${_selectedLocation?.name}');
     dev.log('locationName: $locationName');
     _selectedLocation = _selectedLocationGroupProfile!.getLocationByName(
@@ -471,6 +482,11 @@ class _WgtScopeSetterState extends State<WgtScopeSetter> {
     _selectedBuildingProfile = originalBuildingProfile;
     _selectedLocationGroupProfile = originalLocationGroupProfile;
     _selectedLocation = originalLocation;
+    if (_flexibleMeterGroup) {
+      _locationList
+        ..clear()
+        ..addAll(_selectedLocationGroupProfile?.locationList ?? []);
+    }
 
     if (prevailingScope.siteGroupProfile != null) {
       _siteGroupProfileList.add(prevailingScope.siteGroupProfile!);
@@ -553,7 +569,13 @@ class _WgtScopeSetterState extends State<WgtScopeSetter> {
   }
 
   void _restoreInitialScope() {
+    widget.onPendingChange?.call(false);
     setState(() {
+      if (_flexibleMeterGroup) {
+        _isModified = false;
+        _isFetchingChildrenList = false;
+        _locationInputSelectKey = UniqueKey();
+      }
       _isReset = true;
       _childrenListFetched = false;
       _parentScopeChildrenFuture = null;
@@ -606,6 +628,8 @@ class _WgtScopeSetterState extends State<WgtScopeSetter> {
   }
 
   void _markModified() {
+    widget.onPendingChange?.call(true);
+    if (_flexibleMeterGroup) _isFetchingChildrenList = false;
     _isModified = true;
     _isCommitted = false;
     _committedMessage = '';
@@ -667,8 +691,10 @@ class _WgtScopeSetterState extends State<WgtScopeSetter> {
 
   @override
   Widget build(BuildContext context) {
-    bool pullChildrenList = widget.editSavedDeviceLocation &&
-        _selectedLocationGroupProfile != null && !_childrenListFetched;
+    bool pullChildrenList =
+        widget.editSavedDeviceLocation &&
+        _selectedLocationGroupProfile != null &&
+        !_childrenListFetched;
 
     if (_isModified && !_childrenListFetched) {
       pullChildrenList = true;
@@ -700,7 +726,8 @@ class _WgtScopeSetterState extends State<WgtScopeSetter> {
     }
 
     // A scope's parent is already in the selector tree.
-    if (widget.forItemKind == PagItemKind.scope && widget.forScopeType != null) {
+    if (widget.forItemKind == PagItemKind.scope &&
+        widget.forScopeType != null) {
       pullChildrenList = false;
     } else if (widget.forItemKind == PagItemKind.scope ||
         widget.forItemKind == PagItemKind.meterGroup ||
@@ -713,6 +740,15 @@ class _WgtScopeSetterState extends State<WgtScopeSetter> {
 
     if (_isModified && widget.isFlexiScope && _selectedLocation == null) {
       pullChildrenList = false;
+    }
+    if (_flexibleMeterGroup) {
+      // A saved group may have a location that hasn't been loaded yet.
+      // Changing or clearing the location itself must not reload the seed.
+      pullChildrenList =
+          _isEditing &&
+          _selectedLocationGroupProfile != null &&
+          _locationList.isEmpty &&
+          !_childrenListFetched;
     }
     String initialScopeLabel = widget.initialScope?.getLeafScopeLabel() ?? '';
     Widget? scopeIcon;
@@ -1232,6 +1268,9 @@ class _WgtScopeSetterState extends State<WgtScopeSetter> {
 
               setState(() {
                 _selectedLocationGroupProfile = value;
+                if (_flexibleMeterGroup) {
+                  _locationList.clear();
+                }
 
                 if (value?.id == -1) {
                   _selectedLocationGroupProfile = null;
@@ -1246,7 +1285,8 @@ class _WgtScopeSetterState extends State<WgtScopeSetter> {
                 _markModified();
               });
 
-              if (widget.forScopeType != PagScopeType.location) {
+              if (!_flexibleMeterGroup &&
+                  widget.forScopeType != PagScopeType.location) {
                 await _getParentScopeChildrenList();
               }
             },
@@ -1459,7 +1499,10 @@ class _WgtScopeSetterState extends State<WgtScopeSetter> {
                     )
                   : Container(),
             ),
-            if (widget.editSavedDeviceLocation && widget.isEditable && _isEditing && originalLocation != null)
+            if (widget.editSavedDeviceLocation &&
+                widget.isEditable &&
+                _isEditing &&
+                originalLocation != null)
               TextButton(
                 onPressed: _savingDeviceLocation ? null : _clearDeviceLocation,
                 child: const Text('Clear location'),
@@ -1543,6 +1586,7 @@ class _WgtScopeSetterState extends State<WgtScopeSetter> {
                                     (_selectedLocation == originalLocation);
                               }
                               if (isEqual) {
+                                widget.onPendingChange?.call(false);
                                 setState(() {
                                   _isEditing = false;
                                 });
@@ -1628,7 +1672,12 @@ class _WgtScopeSetterState extends State<WgtScopeSetter> {
                                 _isEditing = false;
                               });
 
+                              if (_flexibleMeterGroup) {
+                                _updateOriginalScope();
+                                _isModified = false;
+                              }
                               widget.onScopeSet?.call(scope);
+                              widget.onPendingChange?.call(false);
                             } else {
                               if (widget.editSavedDeviceLocation) {
                                 setState(() {
@@ -1650,7 +1699,8 @@ class _WgtScopeSetterState extends State<WgtScopeSetter> {
                                 return;
                               }
 
-                              if (widget.editSavedDeviceLocation && result['error'] != null) {
+                              if (widget.editSavedDeviceLocation &&
+                                  result['error'] != null) {
                                 _restoreInitialScope();
                                 return;
                               }
