@@ -774,6 +774,68 @@ void main() {
     expect(periods.single.keys, isNot(contains('manual_meter_usage')));
   });
 
+  testWidgets('legacy starts require a fresh lookup and stay manual only', (tester) async {
+    Map<String, dynamic>? draft;
+    var calls = 0;
+    await http.runWithClient(() async {
+      await _pump(tester, WgtCreatePagSingularBill2(
+        appConfig: _config,
+        appContext: _context,
+        loggedInUser: _user,
+        tenantInfo: _tenant,
+        fromDateTime: null,
+        toDateTime: null,
+        singularBillKey: UniqueKey(),
+        onChanged: (_, value) => draft = value,
+      ));
+      await _setMonth(tester, 1);
+      await _setManual(tester);
+      await tester.tap(_lookup());
+      await tester.pumpAndSettle();
+      expect(_fields(), findsNothing);
+      expect(draft!['is_ready'], false);
+      final start = find.descendant(
+        of: find.byKey(const ValueKey('assignment-start-2369')),
+        matching: find.byType(TextField),
+      );
+      final decoration = tester.widget<TextField>(start).decoration!;
+      expect(decoration.labelText, 'Meter assignment start – 209146318');
+      expect(decoration.hintText, 'YYYY-MM-DD HH:mm');
+      expect(find.textContaining('2026-11-01 00:00'), findsOneWidget);
+      expect(find.textContaining('This is not the meter reading.'), findsOneWidget);
+      expect(find.textContaining('will not update historical records'), findsOneWidget);
+      expect(find.textContaining('click Get tenant meters again'), findsOneWidget);
+      await tester.enterText(start, '2026-02-30 00:00');
+      await tester.tap(_lookup());
+      await tester.pump();
+      expect(calls, 1);
+      await tester.enterText(start, '2026-01-04 12:00');
+      await tester.tap(_lookup());
+      await tester.pumpAndSettle();
+      await tester.enterText(_fields(), '42');
+      await tester.pump();
+      expect(draft!['is_ready'], true);
+      expect(draft!['manual_assignment_starts'], {'2369': '2026-01-04 12:00'});
+      await tester.enterText(start, '2026-01-05 12:00');
+      await tester.pump();
+      expect(_fields(), findsNothing);
+      expect(draft!['is_ready'], false);
+      await _setManual(tester);
+      expect(draft!.containsKey('manual_assignment_starts'), false);
+    }, () => MockClient((request) async {
+      final period = jsonDecode(request.body)['request']['singular_bill_info_list'][0];
+      if (++calls == 1) {
+        return _result('manual_meter_intervals', [
+          {'meter_id': '2369', 'meter_sn': '209146318', 'requires_assignment_start': 'true'},
+        ]);
+      }
+      expect(period['manual_assignment_starts'], {'2369': '2026-01-04 12:00'});
+      return _result('manual_meter_intervals', [
+        _interval('new', '2369', '209146318', start: '2026-01-04'),
+      ]);
+    }));
+  });
+
   testWidgets(
     'period and tariff changes discard loaded values and late lookups',
     (tester) async {

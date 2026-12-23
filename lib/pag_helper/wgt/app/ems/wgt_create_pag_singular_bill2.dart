@@ -78,6 +78,9 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
   bool _loadingManualMeters = false;
   String? _manualMeterError;
   List<Map<String, dynamic>> _manualIntervals = [];
+  final _startMeters = <String, String>{};
+  final _assignmentStarts = <String, String>{};
+
   final Map<String, String> _manualQuantities = {};
   final Map<String, String> _legacyQuantities = {};
   final Map<String, double> _legacyAutoUsageHints = {};
@@ -122,6 +125,8 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
         'to_timestamp': _selectedToDateTime.toString(),
         'use_assigned_tps': _useAssignedTps.toString(),
         'use_auto_usage': _useAutoUsage.toString(),
+        if (!_useAutoUsage && _usesMeterIntervals && _assignmentStarts.isNotEmpty)
+          'manual_assignment_starts': Map.of(_assignmentStarts),
         if (!_useAssignedTps)
           for (final entry in _tariffPackages.entries)
             if (!_usesMeterIntervals || entry.value.isNotEmpty)
@@ -158,7 +163,11 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
   }
 
   void _invalidateManualMeters({bool keepDraft = false}) {
-    if (!keepDraft) _rejectedQuantities.clear();
+    if (!keepDraft) {
+      _rejectedQuantities.clear();
+      _startMeters.clear();
+      _assignmentStarts.clear();
+    }
     _manualLookupVersion++;
     _loadingManualMeters = false;
     _manualMeterError = null;
@@ -181,6 +190,12 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
         !_usesMeterIntervals ||
         _useAutoUsage ||
         _loadingManualMeters) {
+      return;
+    }
+    if (_startMeters.keys.any((id) => !_validStart(_assignmentStarts[id]))) {
+      setState(() {
+        _manualMeterError = 'Enter each assignment start as YYYY-MM-DD HH:mm.';
+      });
       return;
     }
     setState(() {
@@ -210,6 +225,19 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
       );
       if (!mounted || version != _manualLookupVersion) return;
 
+      if (intervals.isNotEmpty &&
+          intervals.every((row) => row['requires_assignment_start'] == 'true')) {
+        setState(() {
+          _startMeters
+            ..clear()
+            ..addEntries(intervals.map((row) => MapEntry(
+                  row['meter_id'].toString(),
+                  row['meter_sn'].toString(),
+                )));
+          _assignmentStarts.removeWhere((id, _) => !_startMeters.containsKey(id));
+        });
+        return;
+      }
       final ids = <String>{};
       for (final interval in intervals) {
         final id = interval['interval_id'];
@@ -1133,6 +1161,38 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
     );
   }
 
+  bool _validStart(String? value) {
+    if (value == null || value.length != 16) return false;
+    final format = DateFormat('yyyy-MM-dd HH:mm');
+    final date = format.tryParseStrict(value);
+    return date != null && date.year > 0 && format.format(date) == value;
+  }
+
+  Widget _assignmentStartField(String id, String serial) {
+    void update(String value) {
+      setState(() {
+        _assignmentStarts[id] = value.trim();
+        _invalidateManualMeters(keepDraft: true);
+        _rejectedQuantities.clear();
+        _checkUsageOK();
+      });
+      _checkSingularBillReady();
+    }
+
+    return MeterReadingInputBox(
+      child: WgtTextField(
+        key: ValueKey('assignment-start-$id'),
+        appConfig: widget.appConfig,
+        labelText: 'Meter assignment start – $serial',
+        hintText: 'YYYY-MM-DD HH:mm',
+        initialValue: _assignmentStarts[id] ?? '',
+        validator: (input) => _validStart(input.trim()) ? null : 'Use YYYY-MM-DD HH:mm',
+        onChanged: update,
+        onClear: () => update(''),
+      ),
+    );
+  }
+
   Widget getManualUsageBox() {
     if (_useAutoUsage || !_durationOK) return const SizedBox.shrink();
     if (!_usesMeterIntervals) return _getLegacyManualUsageBox();
@@ -1153,6 +1213,22 @@ class _WgtCreatePagSingularBill2State extends State<WgtCreatePagSingularBill2> {
             textAlign: TextAlign.center,
           ),
           verticalSpaceSmall,
+          if (_startMeters.isNotEmpty) ...[
+            const Text(
+              'These meters have no recorded assignment start date. Enter the verified '
+              'assignment date and time for each meter, then click Get tenant meters again. '
+              'These dates apply only to this manual bill and will not update historical records.',
+            ),
+            verticalSpaceSmall,
+            const Text(
+              'Enter the date and time this meter was assigned to the tenant '
+              '(e.g. 2026-11-01 00:00). This is not the meter reading.',
+            ),
+            verticalSpaceSmall,
+            for (final meter in _startMeters.entries)
+              _assignmentStartField(meter.key, meter.value),
+            verticalSpaceSmall,
+          ],
           WgtCommButton(
             key: ValueKey(_manualLookupVersion),
             inComm: _loadingManualMeters,
