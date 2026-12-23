@@ -1,3 +1,4 @@
+import 'package:buff_helper/up_helper/op2_password.dart';
 import 'package:buff_helper/pagrid_helper/pagrid_helper.dart';
 import 'package:buff_helper/pkg_buff_helper.dart';
 import 'package:flutter/foundation.dart';
@@ -63,6 +64,11 @@ class _WgtUpdatePasswordState extends State<WgtUpdatePassword> {
 
   final Color _okToSubmitColor = Colors.amber.shade900.withOpacity(0.95);
 
+  bool get _op2 => widget.loggedInUser.destPortal == 'evs2op';
+
+  String? get _op2Error => op2PasswordError(_controllerNewPassword.text,
+      username: widget.loggedInUser.username, current: _controllerOldPassword.text);
+
   Future<dynamic> _updatePassword() async {
     setState(() {
       _updatingPassword = true;
@@ -73,14 +79,16 @@ class _WgtUpdatePasswordState extends State<WgtUpdatePassword> {
         widget.appConfig,
         widget.changeTargetUserId,
         'password',
-        _controllerNewPassword.text.trim(),
+        _op2 ? _controllerNewPassword.text : _controllerNewPassword.text.trim(),
         checkOldPassword: widget.requireOldPassword ? 'true' : 'false',
-        oldVal: _controllerOldPassword.text.trim(),
+        oldVal: _op2 ? _controllerOldPassword.text : _controllerOldPassword.text.trim(),
         SvcClaim(
           userId: widget.loggedInUser.id,
           username: widget.loggedInUser.username,
           scope: widget.aclScopeStr,
-          target: getAclTargetStr(AclTarget.evs2user_p_profile),
+          target: getAclTargetStr(_op2
+              ? AclTarget.evs2user_p_password
+              : AclTarget.evs2user_p_profile),
           operation: AclOperation.update.name,
         ),
       );
@@ -103,6 +111,7 @@ class _WgtUpdatePasswordState extends State<WgtUpdatePassword> {
   }
 
   bool showUpdatePasswordButton() {
+    if (_op2 && _op2Error != null) return false;
     if (_controllerNewPassword.text.isEmpty) {
       return false;
     }
@@ -251,9 +260,10 @@ class _WgtUpdatePasswordState extends State<WgtUpdatePassword> {
                       ),
                     ),
 
-                    errorText: _errorTextNewPassword.isEmpty
-                        ? null
-                        : _errorTextNewPassword,
+                    helperText: _op2 ? op2PasswordHint : null,
+                    errorText: _op2
+                        ? (_controllerNewPassword.text.isEmpty ? null : _op2Error)
+                        : (_errorTextNewPassword.isEmpty ? null : _errorTextNewPassword),
                     errorStyle: const TextStyle(
                       fontSize: 13,
                     ),
@@ -271,6 +281,7 @@ class _WgtUpdatePasswordState extends State<WgtUpdatePassword> {
                       _errorTextNewPassword = '';
                       _showUpdatePasswordButton = showUpdatePasswordButton();
                     });
+                    if (_op2) return;
                     if (value.length < widget.passwordLengthMin ||
                         value.length > 21) {
                       setState(() {
@@ -279,7 +290,7 @@ class _WgtUpdatePasswordState extends State<WgtUpdatePassword> {
                       });
                     }
                     //can't be all same
-                    if (value.replaceAll(value[0], '').isEmpty) {
+                    if (value.isNotEmpty && value.replaceAll(value[0], '').isEmpty) {
                       setState(() {
                         _errorTextNewPassword =
                             'Password cannot be all same characters';
@@ -361,8 +372,8 @@ class _WgtUpdatePasswordState extends State<WgtUpdatePassword> {
                     : Container(),
                 verticalSpaceSmall,
                 if (_showUpdatePasswordButton)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
+                  Wrap(
+                    alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       TextButton(
                         onPressed: () {
