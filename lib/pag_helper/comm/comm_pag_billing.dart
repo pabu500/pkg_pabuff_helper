@@ -1,6 +1,7 @@
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 
+import 'composite_bill_response.dart';
 import 'pag_be_api_base.dart';
 import '../model/acl/mdl_pag_svc_claim.dart';
 import '../model/mdl_pag_app_config.dart';
@@ -108,7 +109,7 @@ Future<dynamic> getPagCompositeBill(
     if (resultKey == null && resultKey!.isEmpty) {
       throw Exception("Error: $resultKey");
     }
-    return result[resultKey];
+    return decodeCompositeBill(result[resultKey]);
   } else if (response.statusCode == 403) {
     throw Exception("You are not authorized to perform this operation");
   } else {

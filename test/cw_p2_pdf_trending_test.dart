@@ -1,3 +1,4 @@
+import 'package:buff_helper/pag_helper/comm/composite_bill_response.dart';
 import 'package:buff_helper/pagrid_helper/ems_helper/billing_helper/bill_credit_adjustments.dart';
 import 'package:buff_helper/pagrid_helper/ems_helper/billing_helper/cw_bill/meter_reading_table.dart';
 import 'package:buff_helper/pagrid_helper/ems_helper/billing_helper/cw_bill/principal_address_cw.dart';
@@ -179,6 +180,64 @@ void main() {
       );
     },
   );
+  test('released meter details survive JSON and single-item wrappers', () async {
+    final snapshot = {
+      'version': 1,
+      'sections': [
+        {
+          'meter_type': 'E',
+          'unit': 'kWh',
+          'label': 'Electricity',
+          'rows': [
+            ['Tower', 'SN-001', '#01-02', '12', '13', '1', '1.000', '0.30'],
+          ],
+        },
+      ],
+    };
+    for (final value in [snapshot, jsonEncode(snapshot), [snapshot]]) {
+      final slot = <String, dynamic>{
+        'from_timestamp': '2026-11-01T00:00:00',
+        'to_timestamp': '2026-12-01T00:00:00',
+        'billed_meter_details': value,
+      };
+      final bill = decodeCompositeBill({
+        'singular_billing_rec_list': [slot],
+      });
+      final slots =
+          bill['singular_billing_rec_list'] as List<Map<String, dynamic>>;
+      for (final gen in [2, 3]) {
+        final doc = pw.Document(compress: false, verbose: true);
+        doc.addPage(await _invoice(gen, null, singularUsage: slots).getPage2());
+        final text = _pdfText(await doc.save());
+        expect(text, contains('SN-001'));
+        expect(text, contains('1.000'));
+        expect(text, contains('0.30'));
+      }
+      expect(cwMeterPremisesAddresses({}, [slot]), ['Tower #01-02']);
+      expect(slot['billed_meter_details'], snapshot);
+    }
+  });
+
+  test('invalid snapshots cannot silently replace billed readings', () {
+    for (final value in [
+      'not JSON',
+      'null',
+      [],
+      [{}, {}],
+      {'version': 2, 'sections': []},
+      {'version': 1, 'sections': 'broken'},
+    ]) {
+      expect(
+        () => decodeCompositeBill({
+          'singular_billing_rec_list': [
+            {'billed_meter_details': value},
+          ],
+        }),
+        throwsFormatException,
+      );
+    }
+  });
+
   test(
     'Gen3 manual meter details keep a zero and a timed tariff split',
     () async {
