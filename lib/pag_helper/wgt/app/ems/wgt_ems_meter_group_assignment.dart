@@ -363,9 +363,12 @@ class _WgtEmsMeterGroupAssignmentState
         scopeMismatchItemList,
       );
 
+      // An empty group's scope response may omit the tenant. The change
+      // endpoint checks the group owner and billing links independently.
+      final status = _currentTenantInfo?['lc_status']?.toString().trim() ?? '';
       if (widget.appContext.appContextType == PagAppContextType.ems &&
           queryMap['scope']['project_name'] == 'cw_p2' &&
-          _currentTenantInfo?['lc_status'] == 'normal') {
+          (status.isEmpty || status == 'normal')) {
         _changeInfo = await _changeRequest();
         if (_billed) _currentTenantInfo = _changeInfo!['tenant'];
       }

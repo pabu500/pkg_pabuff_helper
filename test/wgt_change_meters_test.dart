@@ -56,6 +56,7 @@ class Fixture {
   String project = 'cw_p2';
   String? amrMode;
   String status = 'normal';
+  bool retagged = false;
   bool billed = true,
       pending = false,
       reject = false,
@@ -89,14 +90,17 @@ class Fixture {
       case 'get_ems_meter_group_scope_meter_list':
         return ok({
           'item_group_scope_matching_item_list': [
-            old,
+            if (retagged)
+              {...old, 'meter_group_id': '99', 'percentage': '0'}
+            else
+              old,
             fresh,
             ...extraMeters,
             {...fresh, 'meter_type': 'W', 'item_id': '4', 'item_name': 'WATER'},
           ],
           'scope_mismatch_item_list': [],
-          'item_group_tenant_info': owner,
-          'item_group_assignment_type': 'manual',
+          'item_group_tenant_info': retagged ? {} : owner,
+          'item_group_assignment_type': retagged ? 'ems_onb_1on1' : 'manual',
         });
       case 'get_change_meter_info':
         reads++;
@@ -370,6 +374,36 @@ void main() {
     });
   }
   for (final theme in Brightness.values) {
+    check('Reopen empty group after retagging the last meter $theme', (
+      t,
+      f,
+    ) async {
+      f.retagged = true;
+      f.active = [];
+      f.ended = [
+        {...old, 'ended_at': '2026-11-01', 'percentage': '100'},
+      ];
+      f.history = [
+        {
+          'id': '13',
+          'effective': '2026-11-01',
+          'removed': '1',
+          'removed_name': 'M1',
+          'removed_sn': '001',
+          'share': '100',
+          'created_by': 'Operator',
+          'created_timestamp': '2026-12-14 10:00',
+          'undoable': false,
+        },
+      ];
+      await f.open(t, brightness: theme);
+      expect(find.text('No active meters since 01 Nov 2026'), findsOneWidget);
+      expect(find.text('100.000 %'), findsOneWidget);
+      expect(find.text('M1'), findsOneWidget);
+      await tap(t, 'ended 01 Nov 2026');
+      expect(find.text('Removed M1 · 001'), findsOneWidget);
+      expect(f.writes, isEmpty);
+    });
     check('Billed replacement and dated tags $theme', (t, f) async {
       await f.open(t, brightness: theme);
       expect(find.byIcon(Icons.lock_outline), findsOneWidget);
