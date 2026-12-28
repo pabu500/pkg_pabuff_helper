@@ -280,6 +280,7 @@ Map<String, dynamic> prepCalcedBillInfoRl(Map<String, dynamic> billInfo) {
         billInfo['tenant_billing_address_line_2'] ?? '',
     'tenantBillingAddressLine3':
         billInfo['tenant_billing_address_line_3'] ?? '',
+    'tenantBillingContactName': billInfo['tenant_billing_contact_name'] ?? '',
     'customerType': billInfo['customer_type'] ?? '',
     'gst': compositeUsageCalcRl.billedGst, //billInfo['gst'],
     'paymentInfo': billInfo['payment_info'] ?? '',

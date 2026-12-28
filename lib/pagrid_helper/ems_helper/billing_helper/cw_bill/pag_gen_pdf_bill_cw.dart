@@ -31,6 +31,8 @@ Future<Uint8List> generatePagInvoice(
         calcedBillInfoRl['tenantBillingAddressLine1'] ?? '',
     tenantBillingAddressLine2:
         calcedBillInfoRl['tenantBillingAddressLine2'] ?? '',
+    tenantBillingContactName:
+        calcedBillInfoRl['tenantBillingContactName'] ?? '',
     tenantBillingAddressLine3:
         calcedBillInfoRl['tenantBillingAddressLine3'] ?? '',
     customerType: calcedBillInfoRl['customerType'] ?? '',

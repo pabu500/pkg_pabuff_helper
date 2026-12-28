@@ -47,6 +47,107 @@ void main() {
   final originalCache = PdfBaseCache.defaultCache;
   setUp(() => PdfBaseCache.defaultCache = _OfflineCache());
   tearDown(() => PdfBaseCache.defaultCache = originalCache);
+  for (final gen in [2, 3]) {
+    test('Gen$gen uses the same font and size for both trading names', () async {
+      const manager = 'The Management Corporation Strata Title Plan No. 4622';
+      const tenant = 'The Subsidiary Management Corporation No. 3 - '
+          'Strata Title Plan No. 4622';
+      final invoice = _invoice(
+        gen,
+        null,
+        manager: manager,
+        tenant: tenant,
+        address: 'Singapore 189767',
+        contact: 'Accounts Payable',
+      );
+      final doc = pw.Document(compress: false, verbose: true);
+      doc.addPage(
+        await invoice.getPage1(logo: pw.MemoryImage(await _testPng(32))),
+      );
+      final bytes = await doc.save();
+      final text = _pdfText(bytes);
+      expect(text, contains(manager));
+      expect(text, contains(tenant));
+      expect(text, contains('Singapore 189767 Attn: Accounts Payable'));
+
+      // Compare the first two "The" runs, before the regular disclosure.
+      final fonts = RegExp(
+        r'setFont\((\d+ 0 R, size: [\d.]+),[^\n]*\n[^\n]*\n[^\n]*drawString\("The"\)',
+      ).allMatches(latin1.decode(bytes)).map((m) => m[1]).toList();
+      expect(fonts.length, greaterThanOrEqualTo(2));
+      expect(fonts[1], fonts[0]);
+      expect(fonts[0], endsWith('size: 9.5'));
+      final output = Platform.environment['CWP2_PDF_PREVIEW_DIR'];
+      if (output != null) {
+        await File('$output/gen$gen-trading-names.pdf').writeAsBytes(bytes);
+      }
+    });
+
+    test('Gen$gen keeps long manager names intact in both columns', () async {
+      const manager = 'The Management Corporation Strata Title Plan No. 4622 '
+          'South Beach Commercial and Residential Development Management';
+      final invoice = _invoice(
+        gen,
+        null,
+        manager: manager,
+        address: 'Singapore 688236',
+        contact: 'Alicia Tan',
+      );
+      final doc = pw.Document(compress: false, verbose: true);
+      doc.addPage(
+        await invoice.getPage1(logo: pw.MemoryImage(await _testPng(32))),
+      );
+      final bytes = await doc.save();
+      final output = Platform.environment['CWP2_PDF_PREVIEW_DIR'];
+      if (output != null) {
+        await File('$output/gen$gen-header.pdf').writeAsBytes(bytes);
+      }
+      final text = _pdfText(bytes);
+      expect(manager.allMatches(text), hasLength(2));
+      expect(text, contains('Attn: Alicia Tan'));
+      expect(text.indexOf('Bill Date:'), greaterThan(text.indexOf('Billing Period:')));
+      expect(doc.document.pdfPageList.pages, hasLength(1));
+    });
+
+    test('Gen$gen prints Attn below the address only for a named contact', () async {
+      final prepare = gen == 2 ? prepCalcedBillInfoRl : prepCalcedBillInfoRl2;
+      for (final name in [
+        '  Alicia Tan  ',
+        'Alexandra Elizabeth Tan (Accounts Payable Department)',
+        '   ',
+        null,
+      ]) {
+        final data = prepare({
+          'from_timestamp': '2026-09-01T00:00:00',
+          'to_timestamp': '2026-10-01T00:00:00',
+          'tenant_billing_contact_name': name,
+          'tenant_billing_address_line_3': 'Singapore 688236',
+          'mini_soa_info': <String, dynamic>{},
+          'interest_info': <String, dynamic>{},
+        });
+        final invoice = _invoice(
+          gen,
+          null,
+          address: data['tenantBillingAddressLine3'],
+          contact: data['tenantBillingContactName'],
+        );
+        final doc = pw.Document(compress: false, verbose: true);
+        doc.addPage(
+          await invoice.getPage1(logo: pw.MemoryImage(await _testPng(32))),
+        );
+        final text = RegExp(r'drawString\("([^"\r\n]*)"\)')
+            .allMatches(latin1.decode(await doc.save()))
+            .map((match) => match[1])
+            .join(' ');
+        expect(text, contains('Singapore 688236'));
+        if (name == null || name.trim().isEmpty) {
+          expect(text, isNot(contains('Attn:')));
+        } else {
+          expect(text, contains('Singapore 688236 Attn: ${name.trim()}'));
+        }
+      }
+    });
+  }
   test(
     'Gen3 invoice prints a carried credit with a 255-character remark',
     () async {
@@ -726,6 +827,10 @@ dynamic _invoice(
   List<Map<String, dynamic>>? trending, {
   List<Map<String, dynamic>> singularUsage = const [],
   String? invoiceLogo,
+  String manager = 'Example Asset Manager',
+  String tenant = 'Example Tenant',
+  String contact = '',
+  String address = '',
   String principalAddress = '',
   List<String> premisesAddresses = const [],
   String paymentMethod = '',
@@ -742,10 +847,11 @@ dynamic _invoice(
     #principalAddress: principalAddress,
     #premisesAddresses: premisesAddresses,
     #tenantAccountNumber: '',
-    #customerCompanyTradingName: 'Example Tenant',
+    #customerCompanyTradingName: tenant,
     #tenantBillingAddressLine1: '',
     #tenantBillingAddressLine2: '',
-    #tenantBillingAddressLine3: '',
+    #tenantBillingAddressLine3: address,
+    #tenantBillingContactName: contact,
     #customerType: '',
     #strDepositAmount: '',
     #paymentMethod: paymentMethod,
@@ -806,7 +912,7 @@ dynamic _invoice(
     #landlordLogoPngBase64: invoiceLogo,
     #tenantSingularUsageInfoList: List<Map<String, dynamic>>.of(singularUsage),
     #miniSoaInfo: null,
-    #billedAmgrCompanyTradingName: 'Example Asset Manager',
+    #billedAmgrCompanyTradingName: manager,
     #billedAmgrCompanyRegNumber: null,
     #billedAmgrGstRegNumber: null,
     #amgrAddressLine1: null,

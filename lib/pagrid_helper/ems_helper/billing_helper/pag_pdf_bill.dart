@@ -42,6 +42,7 @@ class PagPdfBillCwP2 {
     required this.tenantBillingAddressLine1,
     required this.tenantBillingAddressLine2,
     required this.tenantBillingAddressLine3,
+    this.tenantBillingContactName = '',
     required this.customerType,
     required this.strDepositAmount,
     required this.paymentMethod,
@@ -129,6 +130,7 @@ class PagPdfBillCwP2 {
   final String tenantBillingAddressLine1;
   final String tenantBillingAddressLine2;
   final String tenantBillingAddressLine3;
+  final String tenantBillingContactName;
   final String customerType;
   final String strDepositAmount;
   final String paymentMethod;
@@ -319,49 +321,16 @@ class PagPdfBillCwP2 {
     );
   }
 
-  pw.Widget _buildHeaderP1(pw.Context context, pw.Widget logo) {
-    // int codePoint = mt.Icons.abc.codePoint;
-    //hex
-    return pw.Column(
-      children: [
-        pw.Row(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.SizedBox(
-              width: 265,
-              child: pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                mainAxisSize: pw.MainAxisSize.min,
-                children: [logo, _getBillerInfo()],
-              ),
-            ),
-            pw.Expanded(child: pw.Container()),
-            pw.SizedBox(width: 230, child: _getPaymentInfo()),
-          ],
-        ),
-        pw.Row(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.SizedBox(width: 235, child: _getPayerInfo()),
-            pw.Expanded(child: pw.Container()),
-            pw.Padding(
-              padding: const pw.EdgeInsets.only(right: 6),
-              child: pw.SizedBox(
-                width: 210,
-                child: cwBillerDisclosure(
-                  tradingName: billedAmgrCompanyTradingName,
-                  showBillingGen2Hint: showBillingGen2Hint,
-                  smallStyle: styleSmall,
-                  normalStyle: styleNormal,
-                ),
-              ),
-            ),
-          ],
-        ),
-        // if (context.pageNumber > 1) pw.SizedBox(height: 20)
-      ],
-    );
-  }
+  pw.Widget _buildHeaderP1(pw.Context context, pw.Widget logo) => cwInvoiceHeader(
+    logo: logo,
+    biller: _getBillerInfo(),
+    payment: _getPaymentInfo(),
+    payer: _getPayerInfo(),
+    tradingName: billedAmgrCompanyTradingName,
+    showBillingGen2Hint: showBillingGen2Hint,
+    smallStyle: styleSmall,
+    normalStyle: styleNormal,
+  );
 
   pw.Widget _buildHeaderP2(pw.Context context) => cwMeterDetailsHeader(
     invoiceNumber: invoiceNumber,
@@ -502,27 +471,16 @@ class PagPdfBillCwP2 {
     return pw.SizedBox(height: 3);
   }
 
-  pw.Widget _getPayerInfo() {
-    return pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
-      children: [
-        pw.Text(
-          customerCompanyTradingName,
-          style: styleLarge.copyWith(fontWeight: pw.FontWeight.bold),
-        ),
-        // pw.SizedBox(height: 2),
-        pw.Row(
-          children: [pw.Text(tenantBillingAddressLine1, style: styleNormal)],
-        ),
-        pw.Row(
-          children: [pw.Text(tenantBillingAddressLine2, style: styleNormal)],
-        ),
-        pw.Row(
-          children: [pw.Text(tenantBillingAddressLine3, style: styleNormal)],
-        ),
-      ],
-    );
-  }
+  pw.Widget _getPayerInfo() => cwPayerInfo(
+    tradingName: customerCompanyTradingName,
+    addressLines: [
+      tenantBillingAddressLine1,
+      tenantBillingAddressLine2,
+      tenantBillingAddressLine3,
+    ],
+    billingContactName: tenantBillingContactName,
+    normalStyle: styleNormal,
+  );
 
   pw.Widget _getPaymentInfo() {
     double depositAmount =
@@ -541,7 +499,7 @@ class PagPdfBillCwP2 {
       children: [
         pw.SizedBox(
           height: 125,
-          width: 210,
+          width: cwAccountWidth,
           child: pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
@@ -655,41 +613,14 @@ class PagPdfBillCwP2 {
   //   return formattedDate;
   // }
 
-  pw.Widget _getBillTime() {
-    return pw.SizedBox(
-      // height: 10,
-      child: pw.Row(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
-        children: [
-          pw.Row(
-            children: [
-              pw.Text(
-                'Billing Period: ',
-                style: styleNormal.copyWith(fontWeight: pw.FontWeight.bold),
-              ),
-              pw.Text(
-                cwBillingPeriod(
-                  strFrom,
-                  strEffectiveTo.isEmpty ? strTo : strEffectiveTo,
-                ),
-                style: styleNormal,
-              ),
-            ],
-          ),
-          pw.SizedBox(width: 50),
-          pw.Row(
-            children: [
-              pw.Text(
-                'Bill Date: ',
-                style: styleNormal.copyWith(fontWeight: pw.FontWeight.bold),
-              ),
-              pw.Text(_getDateStr(strBillDate), style: styleNormal),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
+  pw.Widget _getBillTime() => cwBillTime(
+    period: cwBillingPeriod(
+      strFrom,
+      strEffectiveTo.isEmpty ? strTo : strEffectiveTo,
+    ),
+    date: _getDateStr(strBillDate),
+    style: styleNormal,
+  );
 
   pw.Widget _getNote1() {
     return pw.Padding(
@@ -711,16 +642,12 @@ class PagPdfBillCwP2 {
   }
 
   pw.Widget _getBillerInfo() {
-    return pw.SizedBox(
-      height: 95,
+    return pw.ConstrainedBox(
+      constraints: const pw.BoxConstraints(minHeight: 95),
       child: pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
-          pw.Text(
-            billedAmgrCompanyTradingName ?? '',
-            maxLines: 2,
-            style: styleNormal.copyWith(fontWeight: pw.FontWeight.bold),
-          ),
+          cwTradingName(billedAmgrCompanyTradingName ?? '', styleNormal),
           pw.Text(
             'Company Reg No: ${billedAmgrCompanyRegNumber ?? ''}',
             style: styleNormal,
