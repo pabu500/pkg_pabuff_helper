@@ -14,6 +14,30 @@ import 'package:http/http.dart' as http;
 
 import '../../util/util.dart';
 
+class JobSubmissionCooldown implements Exception {
+  final int seconds;
+
+  const JobSubmissionCooldown(this.seconds);
+
+  factory JobSubmissionCooldown.fromResponse(http.Response response) {
+    // Browsers may hide Retry-After on cross-origin responses. Support
+    // both the seconds message and older servers that report milliseconds.
+    for (final header in response.headers.entries) {
+      if (header.key.toLowerCase() != 'retry-after') continue;
+      final retryAfter = int.tryParse(header.value);
+      if (retryAfter != null && retryAfter > 0) {
+        return JobSubmissionCooldown(retryAfter);
+      }
+    }
+    final match = RegExp(r'Please wait (\d+) (milliseconds?|seconds?)\b')
+        .firstMatch(response.body);
+    final value = int.tryParse(match?.group(1) ?? '');
+    if (value == null || value <= 0) return const JobSubmissionCooldown(60);
+    final millis = match!.group(2)!.startsWith('milli');
+    return JobSubmissionCooldown(millis ? (value / 1000).ceil() : value);
+  }
+}
+
 class PagServiceUnavailable implements Exception {
   @override
   String toString() =>
@@ -91,6 +115,10 @@ Future<dynamic> ex({
             'Authorization': 'Bearer $svcToken',
           });
 
+    if (endpoint == PagUrlBase.eptPostJob2 && response.statusCode == 429) {
+      throw JobSubmissionCooldown.fromResponse(response);
+    }
+
     int scode = successCode;
     if (crudType == 'create') {
       scode = successCodeCreate;
@@ -113,7 +141,7 @@ Future<dynamic> ex({
       defualtErrorMsg: 'Failed to get response data for $opStr',
     );
   } catch (e) {
-    if (e is PagRequestRejected) rethrow;
+    if (e is PagRequestRejected || e is JobSubmissionCooldown) rethrow;
     if ((authenticated || structuredErrors) && e is http.ClientException) {
       throw PagServiceUnavailable();
     }

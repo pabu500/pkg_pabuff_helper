@@ -107,8 +107,27 @@ class _WgtJobTypeOpPanel3State extends State<WgtJobTypeOpPanel3> {
   late MdlPagListController _scopeListController;
   MdlPagScopeProfile? _selectedScopeProfile;
 
+  Timer? _cooldownTimer;
+  int _cooldownSeconds = 0;
+
+  @override
+  void dispose() {
+    _cooldownTimer?.cancel();
+    super.dispose();
+  }
+
+  void _startCooldown(int seconds) {
+    _cooldownSeconds = seconds;
+    _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      setState(() {
+        _cooldownSeconds = seconds - timer.tick;
+        if (_cooldownSeconds <= 0) timer.cancel();
+      });
+    });
+  }
+
   Future<dynamic> _triggerJob() async {
-    if (_isPosting) return;
+    if (!_checkEnableSubmit()) return;
 
     setState(() {
       _isPosting = true;
@@ -190,24 +209,18 @@ class _WgtJobTypeOpPanel3State extends State<WgtJobTypeOpPanel3> {
       );
 
       return result;
+    } on JobSubmissionCooldown catch (e) {
+      if (mounted) _startCooldown(e.seconds);
     } catch (e) {
       dev.log(e.toString());
-
       _postResultErrorText = 'Error posting task';
-      if (e is TooManyRequestsException) {
-        String remainingMillisStr = e.message;
-        int remainingMillis = int.tryParse(remainingMillisStr) ?? -1;
-        _postResultErrorText = 'Too many requests';
-        if (remainingMillis > 0) {
-          _postResultErrorText =
-              'This task is in cooldown with ${(remainingMillis / 1000).toStringAsFixed(0)} seconds remaining';
-        }
-      }
     } finally {
-      setState(() {
-        _postDone = true;
-        _isPosting = false;
-      });
+      if (mounted) {
+        setState(() {
+          _postDone = _cooldownSeconds <= 0;
+          _isPosting = false;
+        });
+      }
     }
   }
 
@@ -229,6 +242,7 @@ class _WgtJobTypeOpPanel3State extends State<WgtJobTypeOpPanel3> {
   }
 
   bool _checkEnableSubmit() {
+    if (_isPosting || _postDone || _cooldownSeconds > 0) return false;
     switch (widget.jobTaskType) {
       case 'reading-report':
         return _selectedFromDate != null &&
@@ -1389,6 +1403,13 @@ class _WgtJobTypeOpPanel3State extends State<WgtJobTypeOpPanel3> {
   }
 
   Widget getResultText() {
+    if (_cooldownSeconds > 0) {
+      final unit = _cooldownSeconds == 1 ? 'second' : 'seconds';
+      return getErrorTextPrompt(
+        context: context,
+        errorText: 'Task not submitted. Try again in $_cooldownSeconds $unit.',
+      );
+    }
     if (_postDone) {
       if (_postResultErrorText.isNotEmpty) {
         return getErrorTextPrompt(
@@ -1405,10 +1426,7 @@ class _WgtJobTypeOpPanel3State extends State<WgtJobTypeOpPanel3> {
   }
 
   Widget getTriggerButton() {
-    bool enableSubmit = _checkEnableSubmit();
-    if (_isPosting || _postDone || _postResultErrorText.isNotEmpty) {
-      enableSubmit = false;
-    }
+    final enableSubmit = _checkEnableSubmit();
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
