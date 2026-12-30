@@ -40,8 +40,12 @@ http.Response failure() => http.Response(
   200,
 );
 
-Future<void> openAssignments(WidgetTester tester, {int meterCount = 1}) async {
-  tester.view.physicalSize = const Size(1400, 1000);
+Future<void> openAssignments(
+  WidgetTester tester, {
+  Size size = const Size(1400, 1000),
+  Brightness brightness = Brightness.light,
+}) async {
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -50,6 +54,7 @@ Future<void> openAssignments(WidgetTester tester, {int meterCount = 1}) async {
     ChangeNotifierProvider.value(
       value: provider,
       child: MaterialApp(
+        theme: ThemeData(brightness: brightness),
         home: Scaffold(
           body: WgtEmsMeterGroupAssignment(
             appContext: MdlPagAppContext(
@@ -99,6 +104,99 @@ http.Response scopeMeters(int count) => success('scope_meters', {
 });
 
 void main() {
+  for (final brightness in Brightness.values) {
+    testWidgets('large group scrolls and checks all meters in $brightness', (
+      tester,
+    ) async {
+      final pending = Completer<http.Response>();
+      final ids = <String>[];
+      WgtCommButton bulk() => tester.widget<WgtCommButton>(
+        find.byWidgetPredicate(
+          (w) => w is WgtCommButton && w.label == 'Check All Assignments',
+        ),
+      );
+      await http.runWithClient(
+        () async {
+          await openAssignments(
+            tester,
+            size: const Size(1039, 600),
+            brightness: brightness,
+          );
+          expect(tester.takeException(), isNull);
+          expect(bulk().onPressed, isNotNull);
+          final list = find.byType(ListView);
+          await tester.drag(list, const Offset(0, -4000));
+          await tester.pumpAndSettle();
+          double offset() => tester
+              .state<ScrollableState>(
+                find
+                    .descendant(of: list, matching: find.byType(Scrollable))
+                    .first,
+              )
+              .position
+              .pixels;
+          expect(offset(), greaterThan(0));
+          await tester.tap(find.text('Check All Assignments'));
+          await tester.pump();
+          expect(bulk().inComm, isTrue);
+          expect(bulk().onPressed, isNull);
+          expect(ids, hasLength(1));
+          expect(offset(), greaterThan(0));
+          pending.complete(success('meter_tenant_assignment', []));
+          await tester.pumpAndSettle();
+          expect(ids, unorderedEquals(List.generate(25, (i) => '${620 + i}')));
+          expect(offset(), greaterThan(0));
+          expect(bulk().inComm, isFalse);
+          expect(bulk().onPressed, isNull);
+          expect(
+            find.text('This meter has not been assigned to any meter group'),
+            findsWidgets,
+          );
+          expect(tester.takeException(), isNull);
+        },
+        () => MockClient((request) async {
+          if (!request.url.path.endsWith('get_meter_tenant_assignment')) {
+            return scopeMeters(25);
+          }
+          ids.add(jsonDecode(request.body)['request']['meter_id'] as String);
+          return pending.future;
+        }),
+      );
+    });
+  }
+
+  testWidgets('check all targets the scrollable scope mismatch list', (
+    tester,
+  ) async {
+    final ids = <String>[];
+    await http.runWithClient(
+      () async {
+        await openAssignments(tester, size: const Size(978, 600));
+        await tester.drag(find.byType(ListView), const Offset(0, -4000));
+        await tester.pumpAndSettle();
+        expect(find.text('SN24').hitTestable(), findsOneWidget);
+        await tester.tap(find.text('Check All Assignments'));
+        await tester.pumpAndSettle();
+        expect(ids, List.generate(25, (i) => '${620 + i}'));
+        expect(tester.takeException(), isNull);
+      },
+      () => MockClient((request) async {
+        if (!request.url.path.endsWith('get_meter_tenant_assignment')) {
+          final data = jsonDecode(
+            scopeMeters(25).body,
+          )['data']['result']['scope_meters'];
+          return success('scope_meters', {
+            'scope_mismatch_item_list':
+                data['item_group_scope_matching_item_list'],
+            'item_group_scope_matching_item_list': [],
+          });
+        }
+        ids.add(jsonDecode(request.body)['request']['meter_id'] as String);
+        return success('meter_tenant_assignment', []);
+      }),
+    );
+  });
+
   testWidgets('single failure is visible and retry shows the assignment', (
     tester,
   ) async {
@@ -162,7 +260,7 @@ void main() {
     final attempts = <String, int>{};
     await http.runWithClient(
       () async {
-        await openAssignments(tester, meterCount: 2);
+        await openAssignments(tester);
         await tester.tap(find.text('Check All Assignments'));
         await tester.pumpAndSettle();
         expect(find.text(loadError), findsOneWidget);

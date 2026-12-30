@@ -85,7 +85,6 @@ class _WgtEmsMeterGroupAssignmentState
 
   // String? _selectedMeterIndexStr;
   bool _isFetchingAllAssignmentInfo = false;
-  bool _isAllAssignmentInfoFetched = false;
   String _assignmentType = '';
   Map<String, dynamic>? _currentTenantInfo;
 
@@ -194,7 +193,6 @@ class _WgtEmsMeterGroupAssignmentState
       _changeInfo = null;
       _fetchErrorText = '';
       _isScopeMatchingItemListFetched = false;
-      _isAllAssignmentInfoFetched = false;
       _itemGroupScopeMatchingItemList = null;
       _scopeMismatchItemList = null;
     });
@@ -238,8 +236,11 @@ class _WgtEmsMeterGroupAssignmentState
                 : xtLightGreen2,
           ),
           Text(result.summary!),
-          if (result.mode != null && result.manual) Text(amrGuidance(result.mode!)),
-          if (result.manual && widget.manualBillingBuilder != null && result.mode != null)
+          if (result.mode != null && result.manual)
+            Text(amrGuidance(result.mode!)),
+          if (result.manual &&
+              widget.manualBillingBuilder != null &&
+              result.mode != null)
             OutlinedButton(
               style: MeterButtonStyles.outlined(context),
               onPressed: () => xtShowModelBottomSheet(
@@ -569,15 +570,21 @@ class _WgtEmsMeterGroupAssignmentState
 
   bool _showItem(MeterRow item) => matchesMeterSerial(item, _itemSnFilterStr);
 
+  bool get _showMismatch =>
+      !_billed && (_scopeMismatchItemList?.isNotEmpty ?? false);
+
+  List<MeterRow> get _assignmentTargets => _showMismatch
+      ? _scopeMismatchItemList!
+      : _itemGroupScopeMatchingItemList ?? const [];
+
   Future<void> _checkAllAssignments() async {
     if (_isFetchingAllAssignmentInfo) return;
 
     setState(() {
       _isFetchingAllAssignmentInfo = true;
-      _isAllAssignmentInfoFetched = false;
     });
 
-    for (var itemInfo in _itemGroupScopeMatchingItemList ?? []) {
+    for (final itemInfo in _assignmentTargets) {
       if (!mounted) return;
       if (itemInfo['info_fetched'] == true) continue;
       try {
@@ -594,11 +601,6 @@ class _WgtEmsMeterGroupAssignmentState
 
     setState(() {
       _isFetchingAllAssignmentInfo = false;
-      _isAllAssignmentInfoFetched =
-          _itemGroupScopeMatchingItemList?.every(
-            (item) => item['info_fetched'] == true,
-          ) ??
-          false;
     });
   }
 
@@ -718,9 +720,11 @@ class _WgtEmsMeterGroupAssignmentState
             'List of meters matching the scope of this meter group:',
             style: TextStyle(color: Theme.of(context).hintColor),
           ),
-          Padding(
-            padding: const EdgeInsets.only(top: 5.0),
-            child: getAssignmentOpList(),
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 5.0),
+              child: getAssignmentOpList(),
+            ),
           ),
           if (_history.isNotEmpty)
             Align(
@@ -761,33 +765,23 @@ class _WgtEmsMeterGroupAssignmentState
   }
 
   Widget completedWidget() {
-    double listHeight = 500;
-    if (_scopeMismatchItemList?.isNotEmpty ?? false) {
-      listHeight = (_scopeMismatchItemList ?? []).length * 120.0;
-    }
     return Container(
-      height: _billed
-          ? (MediaQuery.sizeOf(context).height - (_history.isEmpty ? 350 : 400))
-                .clamp(120.0, 650.0)
-          : listHeight + 150,
+      height: 650,
       decoration: BoxDecoration(
         border: Border.all(color: Theme.of(context).hintColor.withAlpha(50)),
         borderRadius: BorderRadius.circular(5),
       ),
       margin: const EdgeInsets.symmetric(horizontal: 5),
-      child: !_billed && (_scopeMismatchItemList ?? []).isNotEmpty
-          ?
-            // resolve scope mismatch item list
-            getScopeMismatchItemList(listHeight)
-          : getScopeItemList(),
+      child: _showMismatch ? getScopeMismatchItemList() : getScopeItemList(),
     );
   }
 
-  Widget getScopeMismatchItemList(double listHeight) {
+  Widget getScopeMismatchItemList() {
     List<Widget> itemWidgetList = [];
     for (Map<String, dynamic> itemInfo in (_scopeMismatchItemList ?? [])) {
       itemWidgetList.add(
         Padding(
+          key: ObjectKey(itemInfo),
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 3),
           child: WgtMeterGroupAssignmentItem(
             key: _mgAssignmentItemKey,
@@ -835,8 +829,7 @@ class _WgtEmsMeterGroupAssignmentState
             ),
           ),
           verticalSpaceSmall,
-          SizedBox(
-            height: listHeight,
+          Expanded(
             child: ListView.builder(
               // shrinkWrap: true,
               // itemExtent: 35,
@@ -852,19 +845,22 @@ class _WgtEmsMeterGroupAssignmentState
   }
 
   Widget getOpRow() {
-    bool tooManyRows = false;
-    if ((_itemGroupScopeMatchingItemList != null) &&
-        _itemGroupScopeMatchingItemList!.length > 20) {
-      tooManyRows = true;
-    }
+    final targets = _assignmentTargets;
+    final allFetched =
+        targets.isNotEmpty &&
+        targets.every((item) => item['info_fetched'] == true);
+    final canCheck =
+        targets.isNotEmpty &&
+        !allFetched &&
+        !_isFetchingAllAssignmentInfo &&
+        !_isCommitting &&
+        _isScopeMatchingItemListFetched;
     return Row(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Tooltip(
-          message: tooManyRows
-              ? 'Too many rows to check all assignments, please filter the list first'
-              : _isAllAssignmentInfoFetched
+          message: allFetched
               ? 'All assignment info fetched'
               : 'Check assignment info for all meters',
           waitDuration: const Duration(milliseconds: 500),
@@ -872,19 +868,8 @@ class _WgtEmsMeterGroupAssignmentState
             label: 'Check All Assignments',
             inComm: _isFetchingAllAssignmentInfo,
             height: 35,
-            labelStyle: TextStyle(
-              color: Theme.of(context).colorScheme.onSecondary,
-              fontSize: 15,
-            ),
-            onPressed:
-                (_itemGroupScopeMatchingItemList ?? []).isEmpty ||
-                    _isFetchingAllAssignmentInfo ||
-                    _isAllAssignmentInfoFetched ||
-                    tooManyRows
-                ? null
-                : () async {
-                    await _checkAllAssignments();
-                  },
+            enabled: canCheck,
+            onPressed: canCheck ? _checkAllAssignments : null,
           ),
         ),
         horizontalSpaceSmall,
@@ -930,6 +915,7 @@ class _WgtEmsMeterGroupAssignmentState
           InkWell(
             onTap:
                 !_modified ||
+                    _isFetchingAllAssignmentInfo ||
                     _isCommitting ||
                     _isCommitted ||
                     ((_scopeMismatchItemList ?? []).isEmpty &&
@@ -1097,6 +1083,7 @@ class _WgtEmsMeterGroupAssignmentState
       }
       itemWidgetList.add(
         Padding(
+          key: ObjectKey(itemInfo),
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 3),
           child: WgtMeterGroupAssignmentItem(
             key: _mgAssignmentItemKey,
@@ -1122,9 +1109,6 @@ class _WgtEmsMeterGroupAssignmentState
     }
 
     return ListView.builder(
-      key: UniqueKey(), // Add a key to force rebuild when the list changes
-      // shrinkWrap: true,
-      // itemExtent: 35,
       itemCount: itemWidgetList.length,
       itemBuilder: (context, index) {
         return itemWidgetList[index];
