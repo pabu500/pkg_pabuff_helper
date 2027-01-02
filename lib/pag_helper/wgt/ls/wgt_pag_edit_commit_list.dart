@@ -187,7 +187,32 @@ class _WgtPagEditCommitListState extends State<WgtPagEditCommitList> {
     widget.fieldUpdateModified?.add(updateFieldModified);
   }
 
+  Iterable<MdlListColController> get _visibleColumns => _displayColumns.where(
+    (column) =>
+        column.showColumn &&
+        !column.hidden &&
+        (widget.colKeyShowList.isEmpty ||
+            widget.colKeyShowList.contains(column.colKey)),
+  );
+
+  // The selection checkbox shares its header space with the table controls.
+  Iterable<MdlListColController> get _headerColumns => _visibleColumns.where(
+    (column) =>
+        !widget.multiSelection ||
+        column.colWidgetType != PagColWidgetType.CHECKBOX,
+  );
+
   List<List<dynamic>> _getCsvList() {
+    if (widget.itemKind == PagItemKind.device &&
+        widget.listContextType == PagListContextType.usage) {
+      final columns = _headerColumns.toList();
+      if (columns.isEmpty) return [];
+      return [
+        [for (final column in columns) column.colTitle],
+        for (final row in _postCommitRows)
+          [for (final column in columns) row[column.colKey] ?? ''],
+      ];
+    }
     List<List<dynamic>> table = [];
     //add header
     List<dynamic> header = [];
@@ -584,29 +609,7 @@ class _WgtPagEditCommitListState extends State<WgtPagEditCommitList> {
       ),
     );
 
-    for (var item in _displayColumns) {
-      if (widget.colKeyShowList.isNotEmpty &&
-          !widget.colKeyShowList.contains(item.colKey)) {
-        continue;
-      }
-      if (item.hidden) {
-        continue;
-      }
-      // the space for checkbox column title is taken by save table icon
-      if (widget.multiSelection &&
-          item.colWidgetType == PagColWidgetType.CHECKBOX) {
-        continue;
-      }
-      if (!item.showColumn) {
-        continue;
-      }
-
-      // final contextExludeList = item.contextExcludeList ?? [];
-      // if (widget.listContextType != null &&
-      //     contextExludeList.contains(widget.listContextType!.name)) {
-      //   continue;
-      // }
-
+    for (final item in _headerColumns) {
       List<Widget> suffix = [];
       if (item.showSort) {
         suffix.add(
@@ -691,19 +694,7 @@ class _WgtPagEditCommitListState extends State<WgtPagEditCommitList> {
             ),
           )
         : Container();
-    // for (Map<String, dynamic> configItem in _listConfig) {
-    for (var ctrlItem in _displayColumns) {
-      if (!ctrlItem.showColumn) {
-        continue;
-      }
-      if (ctrlItem.hidden) {
-        continue;
-      }
-      if (widget.colKeyShowList.isNotEmpty &&
-          !widget.colKeyShowList.contains(ctrlItem.colKey)) {
-        continue;
-      }
-
+    for (final ctrlItem in _visibleColumns) {
       TextStyle listItemStyle = TextStyle(
         fontSize: 13.5,
         color: Theme.of(context).hintColor,
