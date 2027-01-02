@@ -75,6 +75,8 @@ Future<dynamic> ex({
       (endpoint == PagUrlBase.eptDeleteItem &&
           queryMap['item_kind'] == 'tenant') ||
       const {
+        '/ems/tenant/edit_dates',
+        '/ems/tenant/batch_first_readings',
         '/ems/tenant/save_tenant_onb_info',
         PagUrlBase.eptChangeMeterInfo,
         PagUrlBase.eptChangeMeters,

@@ -722,6 +722,7 @@ String? validateInitialBalance(String value) {
 // }
 
 enum PagTenantOpType {
+  meterFirstReadings('Meter First Readings', 'meter_first_readings', 'mfr'),
   onboarding('Onboarding', 'onb', 'onb'),
   mgAssignment1on1('MG Assignment 1on1', 'mg_assignment_1on1', 'mg1'),
   mgAssignmentIndLoc1on1(

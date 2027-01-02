@@ -41,6 +41,7 @@ import '../../def_helper/tariff_package_helper.dart';
 import '../../model/mdl_pag_app_config.dart';
 import '../app/am/wgt_meter_reset.dart';
 import '../app/ems/wgt_tenant_lc_status_op.dart';
+import '../app/ems/tenant_date_review.dart';
 import '../scope/wgt_scope_setter.dart';
 import '../tree/wgt_item_group_tree.dart';
 import '../user/wgt_op_reset_password.dart';
@@ -163,9 +164,22 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
     return total;
   }
 
+  bool _isTenantDate(Object? key) =>
+      widget.itemKind == PagItemKind.tenant &&
+      _loggedInUser?.selectedScope.projectProfile?.name == 'cw_p2' &&
+      tenantDateLabels.containsKey(key);
+
   Future<List<Map<String, dynamic>>> _updateProfile(String key, String? value,
       {String? oldVal, String? scopeProfileIdColName}) async {
     try {
+      if (_isTenantDate(key)) {
+        final saved = await reviewTenantDates(
+          context, widget.appConfig, _loggedInUser!, key,
+          [{'tenant_id': widget.strItemIndex, 'value': value ?? ''}],
+          bulk: false,
+        );
+        return [if (saved) {'message': 'Date saved'} else {'error': 'Date unchanged'}];
+      }
       Map<String, dynamic> opItem = {
         'id': widget.strItemIndex,
         key: value,
@@ -1338,6 +1352,9 @@ class _WgtPagItemInfoEditPanel2State extends State<WgtPagItemInfoEditPanel2> {
         continue;
       }
 
+      if (_isTenantDate(field['col_key'])) {
+        field['validator'] = validateTenantDateEdit;
+      }
       String? hintText;
       if (field['type'] == PagFilterGroupType.datetime ||
           field['widget'] == 'datetime') {
